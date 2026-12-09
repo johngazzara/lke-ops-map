@@ -825,6 +825,7 @@ $('acList').addEventListener('click', e => { const b = e.target.closest('.row');
   if(!state.traffic){ state.traffic = true; store.set('layers', state); applyLayers(); }
   map.setView(o.m.getLatLng(), Math.max(map.getZoom(), 11)); o.m.openPopup(); });
 async function loadTraffic(){
+  if(document.hidden) return;
   const [la, lo] = CFG.center, r = CFG.trafficRadiusNm;
   const feeds = CFG.worker ? [{name:'Worker', url:() => `${CFG.worker}/adsb?lat=${la}&lon=${lo}&dist=${r}`}] : CFG.adsbFeeds;
   const errs = [];
@@ -1106,6 +1107,8 @@ async function msgAddedTimes(){
   const list = await getJSON(`https://api.github.com/repos/${CFG.repo}/commits?path=messages.txt&per_page=30`, {headers:{Accept:'application/vnd.github+json'}}, 15000);
   for(const c of list){
     if(cache[c.sha]) continue;
+    const t = Date.parse(c.commit.committer.date);
+    if(Date.now() - t > CFG.msgHours * 3600e3){ cache[c.sha] = {t, added: []}; continue; }   // too old to matter: skip the detail call
     const d = await getJSON(`https://api.github.com/repos/${CFG.repo}/commits/${c.sha}`, {headers:{Accept:'application/vnd.github+json'}}, 15000);
     const f = (d.files || []).find(x => x.filename === 'messages.txt');
     cache[c.sha] = {t: Date.parse(c.commit.committer.date), added: f && f.patch ? f.patch.split('\n').filter(l => l.startsWith('+') && !l.startsWith('+++')).map(l => l.slice(1).trim()) : []};
@@ -1113,7 +1116,7 @@ async function msgAddedTimes(){
   const keep = {}; list.forEach(c => { keep[c.sha] = cache[c.sha]; });          // forget commits that fell off the list
   store.set('msgCommits', keep);
   list.forEach(c => (keep[c.sha].added || []).forEach(line => { if(!(line in times)) times[line] = keep[c.sha].t; }));   // newest add wins
-  return times;
+  times.__ok = true; return times;
 }
 async function loadMessages(){
   try{
@@ -1126,7 +1129,8 @@ async function loadMessages(){
     lines.forEach(l => { if(!(l in seen)) seen[l] = now; });
     Object.keys(seen).forEach(l => { if(now - seen[l] > 30 * 864e5) delete seen[l]; });   // keep first-seen notes 30 days
     store.set('msgSeen', seen);
-    const own = lines.filter(l => now - (added[l] || seen[l]) < life)
+    // with GitHub history, a line not added in the last msgHours is old (expired); without it, use first-seen time
+    const own = lines.filter(l => now - (added[l] || (added.__ok ? 0 : seen[l])) < life)
       .map(l => l.startsWith('!') ? {text: l.slice(1).trim(), urgent: true} : {text: l});
     // headlines sent from submit.html (kept 24 h by the Worker)
     let sub = [];
