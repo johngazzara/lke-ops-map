@@ -624,8 +624,10 @@ async function loadBase(){
       const isR = r === rals, col = isR ? '#22d3ee' : '#f8fafc';
       L.polyline(r.ll, {pane:'base', color:'#0a0e16', weight:isR ? 12 : 9, opacity:.7, interactive:false}).addTo(groups.base);
       L.polyline(r.ll, {pane:'base', color:col, weight:isR ? 6 : 4, interactive:false}).addTo(groups.base);
-      baseLbl(r.ll[0], isR ? 'RALS' : (r.t.ref || 'Runway'), col).addTo(groups.base);
+      if(isR) baseLbl(r.ll[0], 'RALS', col).addTo(groups.base);
     });
+    const field = runways.filter(r => r !== rals);                   // the main airfield: one label, not one per runway
+    if(field.length) baseLbl(L.latLngBounds(field.flatMap(r => r.ll)).getNorthEast(), 'KNEL', '#f8fafc').addTo(groups.base);
     // West edge of the base = Pinehurst Road. Build a "road longitude at this latitude" lookup.
     const roadPts = (j.elements || []).filter(el => el.tags && el.tags.highway && /pinehurst/i.test(el.tags.name || '') && el.geometry)
       .flatMap(el => el.geometry.map(p => [p.lat, p.lon])).sort((a, b) => a[0] - b[0]);
