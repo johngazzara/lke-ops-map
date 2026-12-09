@@ -28,6 +28,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1
 #map[data-z="11"] .ovl{stroke-opacity:.38}#map[data-z="11"] .ovl-case{stroke-opacity:.15}
 #map[data-z="10"] .ovl,#map[data-z="9"] .ovl,#map[data-z="8"] .ovl{stroke-opacity:.25}#map[data-z="10"] .ovl-case,#map[data-z="9"] .ovl-case,#map[data-z="8"] .ovl-case{stroke-opacity:0}
 #map[data-z="13"] .lbl-bld{display:none}
+.lbl-jcts{display:none}#map[data-z="15"] .lbl-jcts,#map[data-z="16"] .lbl-jcts,#map[data-z="17"] .lbl-jcts,#map[data-z="18"] .lbl-jcts{display:block}
 .t-short{display:none}.z-lo .t-short{display:inline}.z-lo .t-full{display:none}
 #map[data-z="10"] .lbl-major,#map[data-z="9"] .lbl-major,#map[data-z="8"] .lbl-major,#map[data-z="7"] .lbl-major{display:none}
 .base-dark{filter:invert(1) hue-rotate(180deg) brightness(.95) contrast(.9) saturate(.7)}
@@ -227,7 +228,9 @@ const CFG = {
   osmLabels: {'Hangar Number 1':'Hangar 1', 'Hangar Number 2':'Hangar 2', 'Hangar Number 3':'Hangar 3', 'Hangar Number 4':'Hangar 4',
               'Hangar 5':'Hangar 5', 'Hangar 6':'Hangar 6', '333 Eatery':'333 Eatery', 'Building 596':'596', 'Building 678':'678',
               'Hindenburg Disaster Memorial':'Hindenburg Memorial'},
-  osmLabelPos: {'Hangar Number 4':'above'},  // hangars are labelled inside their box unless listed here
+  osmLabelPos: {'Hangar Number 4':'above'},
+  // OpenStreetMap rail ways -> track names (Track 1 is the short northern one; numbered north to south).
+  trackNames: {500990880:'JCTS1', 500990881:'JCTS2', 500990882:'JCTS3', 500990879:'JCTS4', 500990878:'JCTS5'},  // hangars are labelled inside their box unless listed here
   places: [
     {name:'672',        pos:[40.03200, -74.40106]},
     {name:'355',        pos:[40.01926, -74.37342]},   // OSM building 993722047
@@ -633,7 +636,7 @@ async function cachedJSON(key, url, opt, older){
 }
 // pos: 'in' = centred on the point, 'above' = centred just above it
 const posLbl = (ll, html, cls, pos) => L.marker(ll, {pane:'base', interactive:false, icon:L.divIcon({className:cls, iconSize:null,
-  html:`<span style="position:absolute;left:0;top:0;transform:translate(-50%,${pos === 'above' ? 'calc(-100% - 4px)' : '-50%'});font:700 12px Inter,sans-serif;color:#f8fafc;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;white-space:nowrap">${html}</span>`})});
+  html:`<span style="position:absolute;left:0;top:0;transform:${pos === 'left' ? 'translate(calc(-100% - 8px),-50%)' : 'translate(-50%,' + (pos === 'above' ? 'calc(-100% - 4px)' : '-50%') + ')'};font:700 12px Inter,sans-serif;color:#f8fafc;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;white-space:nowrap">${html}</span>`})});
 const majorLbl = (ll, full, short) => posLbl(ll, short ? `<span class="t-full">${full}</span><span class="t-short">${short}</span>` : full, 'lbl-major', 'in');
 const baseLbl = (ll, txt, col, detail, tint) => L.marker(ll, {pane:'base', interactive:false, icon:L.divIcon({className: (detail ? 'lbl-detail ' : '') + (tint ? 'lbl-tint' : ''),
   html:`<span style="font:700 12px Inter,sans-serif;color:${tint || '#f8fafc'};text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;white-space:nowrap">${esc(txt)}</span>`, iconSize:null, iconAnchor:[0,0]})});
@@ -717,6 +720,10 @@ async function loadBase(){
         const ll = el.geometry.map(p => [p.lat, p.lon]);
         if(near(ll) > 1.5) return;
         trackLines.push(ll);
+        if(CFG.trackNames[el.id]){                                       // JCTS1-5 at each track's west end, close zoom only
+          const w = ll.reduce((a, p) => p[1] < a[1] ? p : a);
+          posLbl(w, CFG.trackNames[el.id], 'lbl-jcts', 'left').addTo(groups.base);
+        }
         L.polyline(ll, {pane:'base', className:'ovl-case', color:'#0a0e16', weight:8, interactive:false}).addTo(groups.base);
         L.polyline(ll, {pane:'base', className:'ovl', color:'#f472b6', weight:4, interactive:false}).addTo(groups.base);
         if(!labelled.tracks){ labelled.tracks = 1;
