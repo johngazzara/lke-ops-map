@@ -92,7 +92,8 @@ button{font:inherit;color:inherit;cursor:pointer}
       <button data-l="lightning" aria-pressed="true">Lightning</button>
       <button data-l="alerts" aria-pressed="true">NWS alerts</button>
       <button data-l="rings" aria-pressed="true">Range rings</button>
-      <button data-l="dark" aria-pressed="false">Dark map</button>
+      <button data-l="base" aria-pressed="true">Base outline</button>
+      <button data-l="dark" aria-pressed="true">Dark map</button>
     </div>
     <div class="loop">
       <button id="play" aria-label="Play or pause radar loop">▶</button>
@@ -207,6 +208,9 @@ const CFG = {
   worker: 'https://lke-ops.johnmariogazzara.workers.dev',
   center: [40.0331, -74.3533],             // NAES Lakehurst / Maxfield Field (KNEL)
   zoom: 11,                                 // home view; the map returns here after 60 s untouched
+  // Facilities to highlight, drawn on top of everything in the base layer. Each is a line through its points.
+  // Example: {name:'RALS', color:'#f472b6', width:6, pts:[[40.0300,-74.3500],[40.0350,-74.3400]]}
+  sites: [],
   stations: ['KNEL','KWRI','KMJX','KBLM','KACY','KTTN'],
   primary: 'KWRI',
   trafficRadiusNm: 40,
@@ -272,9 +276,10 @@ function setBase(dark){
 }
 map.createPane('radar').style.zIndex = 350;
 map.createPane('wx').style.zIndex = 420;
+map.createPane('base').style.zIndex = 360;
 map.createPane('air').style.zIndex = 650;
 
-const groups = { radar:L.layerGroup(), traffic:L.layerGroup(), trails:L.layerGroup(), lightning:L.layerGroup(), alerts:L.layerGroup(), rings:L.layerGroup(), stations:L.layerGroup() };
+const groups = { radar:L.layerGroup(), traffic:L.layerGroup(), trails:L.layerGroup(), lightning:L.layerGroup(), alerts:L.layerGroup(), rings:L.layerGroup(), stations:L.layerGroup(), base:L.layerGroup() };
 Object.values(groups).forEach(g => g.addTo(map));
 
 // range rings in statute miles, matching the lightning stand-down distances
@@ -285,11 +290,11 @@ Object.values(groups).forEach(g => g.addTo(map));
 L.circleMarker(CFG.center, {radius:5, color:'#fff', weight:2, fillColor:'#0ea5e9', fillOpacity:1, interactive:false}).addTo(groups.rings);
 
 /* ======================== LAYER TOGGLES ======================== */
-const state = Object.assign({radar:true,traffic:true,labels:true,trails:true,lightning:true,alerts:true,rings:true,dark:false}, store.get('layers', {}));
+const state = Object.assign({radar:true,traffic:true,labels:true,trails:true,lightning:true,alerts:true,rings:true,base:true,dark:true}, store.get('layers', {}));
 let baseDark = null;
 function applyLayers(){
   document.querySelectorAll('#toggles button').forEach(b => b.setAttribute('aria-pressed', !!state[b.dataset.l]));
-  ['radar','traffic','trails','lightning','alerts','rings'].forEach(k => {
+  ['radar','traffic','trails','lightning','alerts','rings','base'].forEach(k => {
     const g = groups[k]; if(state[k] && !map.hasLayer(g)) g.addTo(map); if(!state[k] && map.hasLayer(g)) map.removeLayer(g);
   });
   if(!state.traffic && map.hasLayer(groups.trails)) map.removeLayer(groups.trails);
@@ -578,6 +583,67 @@ function updateLtg(){
   else b.style.display = 'none';
 }
 connectLtg(); setInterval(updateLtg, 5000);
+
+/* ======================== JB MDL OUTLINES + RUNWAYS ========================
+   Whole-base outline: DoD MIRTA boundary (via the BTS National Transportation Atlas service).
+   McGuire / Dix / Lakehurst areas and runways: OpenStreetMap, via the Overpass API.
+   Both are cached in the browser for 7 days so the map draws instantly and survives outages. */
+const BASE_COL = {mcguire:'#60a5fa', dix:'#4ade80', lakehurst:'#fbbf24', jb:'#e2e8f0'};
+const BASE_NAME = {mcguire:'McGuire', dix:'Dix', lakehurst:'Lakehurst'};
+const BBOX = '39.93,-74.75,40.13,-74.20';
+async function cachedJSON(key, url, opt){
+  const hit = store.get('geo.' + key, null);
+  if(hit && Date.now() - hit.t < 7*864e5) return hit.d;
+  try{ const d = await getJSON(url, opt, 30000); store.set('geo.' + key, {t: Date.now(), d}); return d; }
+  catch(e){ if(hit) return hit.d; throw e; }
+}
+const baseLbl = (ll, txt, col) => L.marker(ll, {pane:'base', interactive:false, icon:L.divIcon({className:'',
+  html:`<span style="font:700 12px Inter,sans-serif;color:${col};text-shadow:0 0 3px #000,0 0 3px #000;white-space:nowrap">${esc(txt)}</span>`, iconSize:null, iconAnchor:[0,0]})});
+function classify(name){ const n = (name||'').toLowerCase();
+  if(/joint base/.test(n)) return 'jb';
+  if(/lakehurst|maxfield|naval air/.test(n)) return 'lakehurst';
+  if(/mcguire/.test(n)) return 'mcguire';
+  if(/\bdix\b/.test(n)) return 'dix';
+  return null; }
+async function loadBase(){
+  groups.base.clearLayers();
+  // 1. Whole joint base outline (DoD)
+  try{
+    const q = encodeURIComponent("siteName='Joint Base McGuire-Dix-Lakehurst'");
+    const g = await cachedJSON('mirta', `https://services.arcgis.com/xOi1kZaI0eWDREZv/arcgis/rest/services/NTAD_Military_Bases/FeatureServer/0/query?where=${q}&outFields=siteName&outSR=4326&maxAllowableOffset=0.0002&f=geojson`);
+    L.geoJSON(g, {pane:'base', interactive:false, style:{color:BASE_COL.jb, weight:2.5, dashArray:'8 6', fill:false, opacity:.9}}).addTo(groups.base);
+  }catch(e){ console.warn('MIRTA outline unavailable', e); }
+  // 2. Component areas and runways (OpenStreetMap)
+  try{
+    const ql = `[out:json][timeout:25];(wr["landuse"="military"](${BBOX});wr["military"](${BBOX});way["aeroway"="runway"](${BBOX}););out geom tags;`;
+    const j = await cachedJSON('osm', 'https://overpass-api.de/api/interpreter', {method:'POST', body:'data=' + encodeURIComponent(ql), headers:{'Content-Type':'application/x-www-form-urlencoded'}});
+    const labelled = {};
+    (j.elements || []).forEach(el => {
+      const t = el.tags || {};
+      if(t.aeroway === 'runway' && el.geometry){
+        const ll = el.geometry.map(p => [p.lat, p.lon]);
+        L.polyline(ll, {pane:'base', color:'#0a0e16', weight:9, opacity:.7, interactive:false}).addTo(groups.base);
+        L.polyline(ll, {pane:'base', color:'#f8fafc', weight:4, interactive:false}).addTo(groups.base);
+        if(t.ref) baseLbl(ll[ll.length-1], t.ref, '#f8fafc').addTo(groups.base);
+        return;
+      }
+      const k = classify(t.name || t.official_name || t.operator); if(!k || k === 'jb') return;
+      const col = BASE_COL[k], lines = [];
+      if(el.type === 'way' && el.geometry) lines.push(el.geometry.map(p => [p.lat, p.lon]));
+      if(el.type === 'relation') (el.members || []).forEach(m => { if(m.role !== 'inner' && m.geometry) lines.push(m.geometry.map(p => [p.lat, p.lon])); });
+      lines.forEach(ll => L.polyline(ll, {pane:'base', color:col, weight:3, opacity:.95, interactive:false}).addTo(groups.base));
+      if(lines.length && !labelled[k]){ labelled[k] = 1;
+        const b = L.latLngBounds(lines.flat()); baseLbl(b.getCenter(), BASE_NAME[k], col).addTo(groups.base); }
+    });
+  }catch(e){ console.warn('OSM base data unavailable', e); }
+  // 3. Facilities you listed in CFG.sites (RALS, test tracks…)
+  CFG.sites.forEach(f => {
+    L.polyline(f.pts, {pane:'base', color:'#0a0e16', weight:(f.width||5)+5, opacity:.7, interactive:false}).addTo(groups.base);
+    L.polyline(f.pts, {pane:'base', color:f.color||'#f472b6', weight:f.width||5, interactive:false}).addTo(groups.base);
+    baseLbl(f.pts[f.pts.length-1], f.name, f.color||'#f472b6').addTo(groups.base);
+  });
+}
+loadBase(); setInterval(loadBase, 24*3600e3);
 
 /* ======================== NWS ALERTS ======================== */
 async function loadAlerts(){
