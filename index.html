@@ -11,14 +11,21 @@
 /* One screen: a live radar-and-traffic scope with the station board docked beside it. */
 :root{
   --bg:#0a0e16; --panel:rgba(13,18,28,.92); --line:#222b3a; --ink:#e6ebf2; --dim:#8b97a8;
+  --side:#0d121c; --card:#121926; --well:#0d121c; --btn:#121926; --btnOn:#1e3a5f; --pillbg:#161e2c; --hover:#151d2b;
+  --chip:#1e293b; --chipInk:#e2e8f0; --rawInk:#b6c2d2; --attr:rgba(10,14,22,.7);
   --vfr:#22c55e; --mvfr:#3b82f6; --ifr:#ef4444; --lifr:#d946ef; --warn:#f59e0b; --bolt:#facc15;
   --mono:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;
 }
+[data-ui=light]{--bg:#eef2f7;--panel:rgba(255,255,255,.94);--line:#d4dbe5;--ink:#0f172a;--dim:#5b6778;
+  --side:#f8fafc;--card:#ffffff;--well:#eef2f7;--btn:#ffffff;--btnOn:#dbeafe;--pillbg:#eef2f7;--hover:#f1f5f9;
+  --chip:#e2e8f0;--chipInk:#1e293b;--rawInk:#334155;--attr:rgba(255,255,255,.8)}
+[data-ui=light] .hud{box-shadow:0 4px 16px rgba(15,23,42,.15)}
+[data-ui=light] .row .mil{color:#b45309}[data-ui=light] .row .emer{color:#dc2626}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.45 Inter,system-ui,Segoe UI,sans-serif;overflow:hidden}
 #app{position:fixed;inset:0;display:grid;grid-template-columns:minmax(0,1fr) 380px}
-#map{position:relative;background:#0a0e16}
-.leaflet-container{background:#0a0e16;font:inherit}
+#map{position:relative;background:var(--bg)}
+.leaflet-container{background:var(--bg);font:inherit}
 .rdr-blur{filter:blur(3px)}
 .z-lo .lbl-detail{display:none}
 .ovl,.ovl-case{transition:stroke-opacity .3s}
@@ -44,7 +51,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 #top h1{margin:0;font-size:17px;font-weight:700;letter-spacing:.2px}
 .clk{font:600 15px var(--mono)} .clk small{color:var(--dim);font-weight:400;margin-left:6px}
 .pills{display:flex;gap:6px;flex-wrap:wrap}
-.pill{font-size:12px;padding:3px 8px;border-radius:99px;background:#161e2c;color:var(--dim);display:flex;gap:6px;align-items:center;white-space:nowrap}
+.pill{font-size:12px;padding:3px 8px;border-radius:99px;background:var(--pillbg);color:var(--dim);display:flex;gap:6px;align-items:center;white-space:nowrap}
 .pill i{width:7px;height:7px;border-radius:50%;background:#475569;display:inline-block}
 .pill.ok i{background:var(--vfr)} .pill.bad i{background:var(--ifr)} .pill.wait i{background:var(--warn)}
 #ltgBanner{top:70px;left:12px;padding:10px 14px;font-weight:700;display:none;border-color:var(--bolt);color:#111;background:var(--bolt)}
@@ -52,14 +59,14 @@ button{font:inherit;color:inherit;cursor:pointer}
 
 #layers{left:12px;bottom:12px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;width:300px}
 .tg{display:flex;flex-wrap:wrap;gap:6px}
-.tg button{border:1px solid var(--line);background:#121926;border-radius:8px;padding:6px 10px;font-size:13px;min-height:34px}
-.tg button[aria-pressed=true]{background:#1e3a5f;border-color:#3b82f6}
+.tg button{border:1px solid var(--line);background:var(--btn);border-radius:8px;padding:6px 10px;font-size:13px;min-height:34px}
+.tg button[aria-pressed=true]{background:var(--btnOn);border-color:#3b82f6}
 .idle #layers,.idle .leaflet-control-zoom{opacity:0;pointer-events:none}
 #layers,.leaflet-control-zoom{transition:opacity .6s}
 .idle,.idle *{cursor:none!important}
 .seg{gap:0}.seg button{border-radius:0;flex:1}.seg button:first-child{border-radius:8px 0 0 8px}.seg button:last-child{border-radius:0 8px 8px 0}
 .loop{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--dim)}
-.loop button{width:34px;height:34px;border-radius:8px;border:1px solid var(--line);background:#121926}
+.loop button{width:34px;height:34px;border-radius:8px;border:1px solid var(--line);background:var(--btn)}
 .loop input{flex:1;accent-color:#3b82f6}
 #frameLbl{font:600 12px var(--mono);color:var(--ink);width:62px;text-align:right}
 .legend{display:flex;height:6px;border-radius:3px;overflow:hidden}
@@ -74,16 +81,16 @@ button{font:inherit;color:inherit;cursor:pointer}
 .hide-lbl .leaflet-base-pane .leaflet-marker-icon{display:none}
 .stn{display:flex;align-items:center;gap:5px;white-space:nowrap;font:600 11px var(--mono);text-shadow:0 0 3px #000,0 0 3px #000}
 .stn b{width:14px;height:14px;border-radius:50%;border:2px solid #0a0e16;box-shadow:0 0 0 1px #fff8;flex:none}
-.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#121926;color:var(--ink);border:1px solid var(--line)}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--card);color:var(--ink);border:1px solid var(--line)}
 .leaflet-popup-content{margin:10px 12px;font-size:13px}
 .pop h4{margin:0 0 4px;font-size:15px}.pop td{padding:1px 10px 1px 0}.pop td:first-child{color:var(--dim)}
-.leaflet-control-attribution{background:rgba(10,14,22,.7)!important;color:#64748b!important;font-size:10px}
+.leaflet-control-attribution{background:var(--attr)!important;color:#64748b!important;font-size:10px}
 .leaflet-control-attribution a{color:#94a3b8!important}
 
 /* ---------- side board ---------- */
-#side{background:#0d121c;border-left:1px solid var(--line);overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:14px}
+#side{background:var(--side);border-left:1px solid var(--line);overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:14px}
 .sec h2{margin:0 0 8px;font-size:12px;font-weight:600;color:var(--dim);display:flex;justify-content:space-between}
-.card{background:#121926;border:1px solid var(--line);border-radius:10px;padding:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
 </style>
 </head>
 <body>
@@ -135,22 +142,22 @@ button{font:inherit;color:inherit;cursor:pointer}
 .cat{font:700 12px Inter;padding:3px 8px;border-radius:6px;color:#fff}
 .age{color:var(--dim);font-size:12px;margin-left:auto}
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
-.grid div{background:#0d121c;border-radius:8px;padding:6px 8px}
+.grid div{background:var(--well);border-radius:8px;padding:6px 8px}
 .grid small{display:block;color:var(--dim);font-size:11px}
 .grid span{font:600 15px var(--mono);white-space:nowrap}
-.raw{font:12px var(--mono);color:#b6c2d2;word-break:break-word}
+.raw{font:12px var(--mono);color:var(--rawInk);word-break:break-word}
 .wxTop{display:grid;grid-template-columns:132px minmax(0,1fr);gap:12px;align-items:center;margin-top:8px}
 .dial{width:132px;height:132px;display:block}
 .dialTxt{text-align:center;font:700 15px var(--mono);margin-top:2px;white-space:nowrap}
 .gauges{display:flex;flex-direction:column;gap:9px}
 .g .lbl{display:flex;justify-content:space-between;font-size:11px;color:var(--dim)}
 .g .lbl b{font:700 13px var(--mono);color:var(--ink)}
-.g .bar{height:7px;border-radius:4px;background:#0a0e16;overflow:hidden;margin-top:3px}
+.g .bar{height:7px;border-radius:4px;background:var(--well);overflow:hidden;margin-top:3px}
 .g .bar i{display:block;height:100%;border-radius:4px}
-.xw{margin-top:10px;padding:7px 10px;border-radius:8px;background:#0d121c;font-size:12px;color:var(--dim);display:flex;gap:12px;flex-wrap:wrap}
+.xw{margin-top:10px;padding:7px 10px;border-radius:8px;background:var(--well);font-size:12px;color:var(--dim);display:flex;gap:12px;flex-wrap:wrap}
 .xw b{font:700 13px var(--mono);color:var(--ink)}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
-.chip{font:600 12px Inter;padding:3px 8px;border-radius:99px;background:#1e293b;color:#e2e8f0}
+.chip{font:600 12px Inter;padding:3px 8px;border-radius:99px;background:var(--chip);color:var(--chipInk)}
 .chip.bad{background:#7f1d1d;color:#fecaca}
 details.rawd{margin-top:8px}details.rawd summary{cursor:pointer;font-size:11px;color:var(--dim);list-style:none}
 details.rawd summary::-webkit-details-marker{display:none}
@@ -183,14 +190,14 @@ details.rawd summary::-webkit-details-marker{display:none}
 .ltgNear{margin-top:8px;font-size:13px;color:var(--dim)}
 .list{display:flex;flex-direction:column}
 .row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;padding:7px 4px;border-bottom:1px solid var(--line);align-items:center;background:none;border-left:0;border-right:0;border-top:0;text-align:left;width:100%}
-.row:hover{background:#151d2b}
+.row:hover{background:var(--hover)}
 .row b{font:600 13px var(--mono)} .row small{color:var(--dim);display:block;font-size:11px}
 .row .n{font:13px var(--mono);text-align:right;white-space:nowrap}
 .mil{color:#fbbf24}.emer{color:#f87171}
-.alert{border-left:4px solid var(--warn);padding:8px 10px;background:#121926;border-radius:6px;margin-bottom:6px}
+.alert{border-left:4px solid var(--warn);padding:8px 10px;background:var(--card);border-radius:6px;margin-bottom:6px}
 .alert b{display:block}.alert small{color:var(--dim)}
 .empty{color:var(--dim);font-size:13px;padding:6px 2px}
-.notam{font:12px var(--mono);color:#b6c2d2;padding:8px 0;border-bottom:1px solid var(--line)}
+.notam{font:12px var(--mono);color:var(--rawInk);padding:8px 0;border-bottom:1px solid var(--line)}
 .notam b{color:var(--ink)}
 </style>
   <section class="sec">
@@ -395,6 +402,7 @@ function applyLayers(){
   const bKey = state.basemap + (state.labels ? '+l' : '');          // Labels off also drops town names from the map tiles
   if(baseNow !== bKey){ baseNow = bKey; setBase(state.basemap, state.labels); }
   document.querySelectorAll('#basemap button').forEach(b => b.setAttribute('aria-pressed', b.dataset.b === state.basemap));
+  document.documentElement.dataset.ui = state.basemap === 'light' ? 'light' : 'dark';     // Light map = light interface
 }
 $('toggles').addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; state[b.dataset.l] = !state[b.dataset.l]; store.set('layers', state); applyLayers(); });
 $('basemap').addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; state.basemap = b.dataset.b; store.set('layers', state); applyLayers(); });
@@ -482,7 +490,7 @@ const rwyNum = trueHdg => { const n = Math.round((((trueHdg + CFG.magVar) % 360)
 function windDial(m){
   const W = 132, c = W/2, R = 56, rh = CFG.ralsHeading;
   const pt = (deg, r) => [c + r*Math.sin(deg*Math.PI/180), c - r*Math.cos(deg*Math.PI/180)];
-  let g = `<circle cx="${c}" cy="${c}" r="${R}" fill="#0a0e16" stroke="#334155"/>`;
+  let g = `<circle cx="${c}" cy="${c}" r="${R}" style="fill:var(--well);stroke:var(--line)"/>`;
   for(let d = 0; d < 360; d += 30){ const [x1,y1] = pt(d, R-5), [x2,y2] = pt(d, R); g += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#475569" stroke-width="${d % 90 ? 1 : 2}"/>`; }
   [['N',0],['E',90],['S',180],['W',270]].forEach(([t,d]) => { const [x,y] = pt(d, R-13); g += `<text x="${x}" y="${y+4}" text-anchor="middle" font-size="10" fill="#64748b" font-family="Inter">${t}</text>`; });
   // runway
