@@ -326,7 +326,7 @@ async function getJSON(url, opt, ms = 8000){
   finally{ clearTimeout(t); } }
 
 /* ======================== MAP ======================== */
-const map = L.map('map', {zoomControl:false, attributionControl:true, preferCanvas:false}).setView(CFG.center, CFG.zoom);
+const map = L.map('map', {zoomControl:false, attributionControl:true, preferCanvas:false, zoomSnap:0.25, zoomDelta:0.5, wheelPxPerZoomLevel:120}).setView(CFG.center, CFG.zoom);
 L.control.zoom({position:'topright'}).addTo(map);
 // The floating panels sit inside the map: keep their clicks, taps and scrolls from reaching it.
 ['top','layers','ltgBanner'].forEach(id => { L.DomEvent.disableClickPropagation($(id)); L.DomEvent.disableScrollPropagation($(id)); });
@@ -340,14 +340,15 @@ const wake = () => { document.body.classList.remove('idle'); clearTimeout(hideT)
 wake();
 // Return to the home view after 60 s without anyone touching the map (it lives on a TV).
 let idleT = null, lastUser = 0, outUntil = 0, lastOut = -1e12;
+const loadedAt = Date.now();                                        // no auto zoom-outs during the first 30 s after loading
 const ringBounds = mi => L.latLng(CFG.center).toBounds(mi * 1609.34 * 2);
-const goHome = () => { map.closePopup(); outUntil = 0; $('zoomNote').style.display = 'none'; map.flyToBounds(ringBounds(CFG.homeRadiusMi), {padding:[8, 8], duration:1.2}); };
+const goHome = () => { map.closePopup(); outUntil = 0; $('zoomNote').style.display = 'none'; map.flyToBounds(ringBounds(CFG.homeRadiusMi), {padding:[24, 24], duration:1.2}); };
 ['mousedown','touchstart','wheel','keydown'].forEach(ev => document.addEventListener(ev, () => { lastUser = Date.now(); clearTimeout(idleT); idleT = setTimeout(goHome, 60e3); }, {passive:true}));
-map.fitBounds(ringBounds(CFG.homeRadiusMi), {padding:[8, 8]});
+map.fitBounds(ringBounds(CFG.homeRadiusMi), {padding:[24, 24]});
 // Momentary zoom-out (lightning or a low aircraft between the home ring and the outer ring). Never while someone is using the map.
 function autoZoomOut(why){
   const now = Date.now();
-  if(now - lastUser < 60e3) return;
+  if(now - lastUser < 60e3 || now - loadedAt < 30e3) return;
   if(outUntil > now){ outUntil = now + CFG.autoZoom.holdMs; $('zoomNote').textContent = why; return; }   // already out: extend
   if(now - lastOut < CFG.autoZoom.cooldownMs) return;
   lastOut = now; outUntil = now + CFG.autoZoom.holdMs;
@@ -384,7 +385,7 @@ Object.values(groups).forEach(g => g.addTo(map));
 // range rings in statute miles, matching the lightning stand-down distances
 [5,10,15,20].forEach(mi => {
   L.circle(CFG.center, {radius: mi*1609.34, color: mi===5?'#ef4444':mi===10?'#f59e0b':mi===15?'#eab308':'#64748b', weight:1.5, dashArray:'6 6', fill:false, interactive:false}).addTo(groups.rings);
-  L.marker([CFG.center[0] + mi/69.0, CFG.center[1]], {interactive:false, icon:L.divIcon({className:'', html:`<span style="font:600 12px var(--mono);color:#f8fafc;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000">${mi} mi</span>`, iconSize:[44,16], iconAnchor:[22,8]})}).addTo(groups.rings);
+  L.marker([CFG.center[0] - mi/69.0, CFG.center[1]], {interactive:false, icon:L.divIcon({className:'', html:`<span style="font:600 12px var(--mono);color:#f8fafc;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000">${mi} mi</span>`, iconSize:[44,16], iconAnchor:[22,8]})}).addTo(groups.rings);
 });
 L.circleMarker(CFG.center, {radius:5, color:'#fff', weight:2, fillColor:'#0ea5e9', fillOpacity:1, interactive:false}).addTo(groups.rings);
 
@@ -724,7 +725,7 @@ function addStrike(lat, lon, mi, t){
   const mk = L.marker([lat,lon], {interactive:false, icon:L.divIcon({className:'', iconSize:[18,18], iconAnchor:[9,9],
     html:'<svg width="18" height="18" viewBox="0 0 18 18"><path d="M10 1 3 10h5l-1 7 7-9H9l1-7Z" fill="#facc15" stroke="#000" stroke-width=".8"/></svg>'})}).addTo(groups.lightning);
   strikes.push({lat, lon, mi, t, mk});
-  if(Date.now() - t < 120e3 && mi > CFG.homeRadiusMi && mi <= CFG.autoZoom.outRadiusMi)
+  if(t > loadedAt && mi > CFG.homeRadiusMi && mi <= CFG.autoZoom.outRadiusMi)   // only strikes after the page loaded, not the backlog
     autoZoomOut(`⚡ Lightning ${mi.toFixed(0)} mi ${compass(bearing(CFG.center[0], CFG.center[1], lat, lon))}`);
 }
 function updateLtg(){
