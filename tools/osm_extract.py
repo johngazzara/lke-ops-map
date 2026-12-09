@@ -36,7 +36,12 @@ for wid, (refs, t) in ways.items():
     keep = (t.get('landuse') == 'military' or 'military' in t or t.get('aeroway') == 'runway'
             or ('railway' in t and near_building(g, 3.5))
             or ('highway' in t and re.search(r'pinehurst|new egypt', t.get('name', ''), re.I)))
-    if keep:
+    # The jump circle: any closed area whose centre is within ~400 m of where it sits on imagery.
+    jc = (refs[0] == refs[-1] and len(g) > 8 and abs(sum(p['lat'] for p in g) / len(g) - 40.0359) < 0.0036
+          and abs(sum(p['lon'] for p in g) / len(g) + 74.3712) < 0.0047)
+    if jc:
+        t = dict(t, _jump='1')
+    if keep or jc:
         out.append({'type': 'way', 'id': int(wid), 'tags': t, 'geometry': g})
     elif is_tower(t):
         c = {'lat': sum(p['lat'] for p in g) / len(g), 'lon': sum(p['lon'] for p in g) / len(g)}
