@@ -286,12 +286,12 @@ const CFG = {
   ralsSE: [40.01647, -74.37534],            // the mapped RALS line stops ~1 km short; extend it to the pavement end
   stations: ['KNEL','KWRI','KMJX','KBLM','KACY','KTTN'],
   primary: 'KWRI',
-  trafficRadiusNm: 40,
+  trafficRadiusNm: 25,                     // covers the 20 mi zoom-out with margin; less to draw
   trafficPollMs: 5000,
   wxPollMs: 5 * 60e3,
   alertPollMs: 2 * 60e3,
   strikeKeepMs: 15 * 60e3,
-  ltgRadiusMi: 40,
+  ltgRadiusMi: 25,
   // If aviationweather.gov blocks the browser (CORS), point this at a proxy that forwards to it,
   // e.g. 'https://your-worker.workers.dev/awc' -> https://aviationweather.gov/api/data
   awcBase: 'https://lke-ops.johnmariogazzara.workers.dev/awc',   // Worker relays aviationweather.gov (blocked from browsers)
@@ -304,6 +304,19 @@ const CFG = {
     {name:'adsb.lol',       url:(la,lo,r) => `https://api.adsb.lol/v2/point/${la}/${lo}/${r}`}
   ]
 };
+/* ======================== 24/7 KEEP-ALIVE ========================
+   A TV browser runs for days; these reloads clear any slow memory build-up before it can crash the page. */
+const KEEP = {reloadAt: '03:30', staleMin: 15, heapPct: 0.7};
+const health = {ac: Date.now(), wx: Date.now()};
+const reload = why => { try{ console.warn('reloading:', why); }catch(e){} location.reload(); };
+setInterval(() => {
+  const now = new Date(), hm = now.toTimeString().slice(0, 5);
+  if(hm === KEEP.reloadAt && performance.now() > 120e3) reload('nightly');                     // once a night
+  const stale = KEEP.staleMin * 60e3;
+  if(navigator.onLine !== false && Date.now() - health.ac > stale && Date.now() - health.wx > stale) reload('data stopped updating');
+  const m = performance.memory;                                                                    // Chrome only
+  if(m && m.jsHeapSizeLimit && m.usedJSHeapSize / m.jsHeapSizeLimit > KEEP.heapPct) reload('memory high');
+}, 30e3);
 const CAT_COL = {VFR:'#22c55e',MVFR:'#3b82f6',IFR:'#ef4444',LIFR:'#d946ef'};
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -363,14 +376,14 @@ function setBase(style, labels){
   const dark = style === 'dark';
   baseLayer = style === 'sat'
     // Esri World Imagery (no key needed for display; attribution required)
-    ? L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {maxZoom:18, maxNativeZoom:18,
+    ? L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {maxZoom:18, maxNativeZoom:18, keepBuffer:1, updateWhenIdle:true,
         attribution:'Imagery © Esri, Maxar, Earthstar Geographics' + ATTR})
     : CFG.worker
     // CARTO through the Worker: Voyager (light, blue water, clear labels) or Dark Matter, brightened.
-    ? L.tileLayer(`${CFG.worker}/tiles/{z}/{x}/{y}{r}.png?s=${labels ? 'voyager' : 'voyager_nolabels'}`, {maxZoom:18, className: dark ? 'base-dark' : '',
+    ? L.tileLayer(`${CFG.worker}/tiles/{z}/{x}/{y}{r}.png?s=${labels ? 'voyager' : 'voyager_nolabels'}`, {maxZoom:18, keepBuffer:1, updateWhenIdle:true, className: dark ? 'base-dark' : '',
         attribution:'© OpenStreetMap contributors, © CARTO' + ATTR})
     // No Worker: plain OpenStreetMap tiles (darkened by CSS for the dark option).
-    : L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:18, className: dark ? 'osm-dark' : '',
+    : L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:18, keepBuffer:1, updateWhenIdle:true, className: dark ? 'osm-dark' : '',
         attribution:'© OpenStreetMap contributors' + ATTR});
   baseLayer.addTo(map); baseLayer.bringToBack();
 }
@@ -435,12 +448,12 @@ async function buildRadar(){
     const past = ((j.radar && j.radar.past) || []).slice(-7);       // last hour
     if(!past.length) throw new Error('no frames');
     setRadar(past.map(f => L.tileLayer(`${j.host}${f.path}/256/{z}/{x}/{y}/2/1_1.png`,
-      {pane:'radar', opacity:0, maxNativeZoom:7, maxZoom:18, className:'rdr'})), past.map(f => f.time*1000));
+      {pane:'radar', opacity:0, maxNativeZoom:7, maxZoom:18, keepBuffer:1, updateWhenIdle:true, className:'rdr'})), past.map(f => f.time*1000));
     pill('p-rdr','ok','Radar');
   }catch(e){
     const mins = [30,25,20,15,10,5,0], bust = Math.floor(Date.now()/300e3);
     setRadar(mins.map(m => L.tileLayer(`https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913${m ? '-m'+String(m).padStart(2,'0')+'m' : ''}/{z}/{x}/{y}.png?${bust}`,
-      {pane:'radar', opacity:0, maxNativeZoom:8, maxZoom:18, className:'rdr rdr-blur'})), mins.map(m => Date.now() - m*60e3));
+      {pane:'radar', opacity:0, maxNativeZoom:8, maxZoom:18, keepBuffer:1, updateWhenIdle:true, className:'rdr rdr-blur'})), mins.map(m => Date.now() - m*60e3));
     pill('p-rdr','wait','Radar (backup)');
   }
 }
@@ -579,7 +592,7 @@ async function loadWx(){
     metars = {}; (m||[]).forEach(o => { if(metars[o.icaoId] && metars[o.icaoId].obsTime > o.obsTime) return;
       o._ceil = ceilingOf(o.clouds); o._cat = category(visNum(o.visib), o._ceil); metars[o.icaoId] = o; });
     tafs = {}; (t||[]).forEach(o => { tafs[o.icaoId] = o; });
-    wxAt = Date.now(); pill('p-wx','ok','Wx');
+    wxAt = Date.now(); health.wx = Date.now(); pill('p-wx','ok','Wx');
     drawStations(); renderStnCard(); renderTaf(); drawWind();
   }catch(e){
     pill('p-wx','bad','Wx');
@@ -692,7 +705,7 @@ async function loadTraffic(){
     try{
       const j = await getJSON(f.url(la.toFixed(4), lo.toFixed(4), r), {}, 6000);
       const list = (j.ac || j.aircraft || []).map(a => Object.assign(a, {_d: distNm(la,lo,a.lat,a.lon), _b: bearing(la,lo,a.lat,a.lon)}));
-      feedIx = i; acFails = 0; pill('p-ac','ok', `Traffic ${list.length}`);
+      feedIx = i; acFails = 0; health.ac = Date.now(); pill('p-ac','ok', `Traffic ${list.length}`);
       $('acDiag').textContent = 'Source: ' + f.name; drawTraffic(list); return;
     }catch(e){ errs.push(f.name + ': ' + e.message); }
   }

@@ -38,5 +38,10 @@ No test suite. Render with Playwright (headless Chromium), routing network calls
 `python3 -m http.server` so `data/lakehurst.json` loads, and screenshot both zoomed out and zoomed in to the base.
 
 ## Ideas not done yet
-Scheduled nightly reload + stale-data watchdog for the TV, wall-display mode, auto-reload when a new version is published,
-lightning stand-down timer (30 min after last strike ≤ 5 mi), TFR/airspace overlay, NOTAMs (`CFG.notamUrl`).
+Auto-reload when a new version is published, lightning stand-down timer (30 min after last strike ≤ 5 mi),
+TFR/airspace overlay, NOTAMs (`CFG.notamUrl`). Building 562 needs coordinates from the user.
+
+## Done for 24/7 use
+`KEEP` block: nightly reload 03:30, reload if aircraft and weather both stop updating for 15 min, reload if JS heap > 70%.
+Controls/cursor auto-hide after 5 s idle; map returns to the 10 mi home view after 60 s; auto zoom-out to 20 mi for
+lightning or aircraft below 10,000 ft (`CFG.autoZoom`). Tile layers use keepBuffer:1; traffic radius 25 nm.
