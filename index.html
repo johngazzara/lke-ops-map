@@ -90,6 +90,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 .lgd-row{display:flex;justify-content:space-between;font-size:11px;color:var(--dim)}
 
 /* aircraft + station markers */
+@keyframes devil{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+.devil{animation:devil 1.6s ease-in-out infinite}.lite .devil{animation:none}
 .ac svg{filter:drop-shadow(0 1px 2px rgba(0,0,0,.8));overflow:visible}
 /* TV lite: no blur, shadows or full-screen filters (they exhaust TV graphics memory); no radar loop */
 .lite .hud{backdrop-filter:none;box-shadow:none}.lite .ac svg{filter:none}.lite .rdr-blur,.lite .base-dark,.lite .osm-dark{filter:none}
@@ -316,6 +318,7 @@ const CFG = {
   osmLabelPos: {'Hangar Number 4':'above'},
   // OpenStreetMap rail ways -> track names (Track 1 is the short northern one; numbered north to south).
   trackNames: {500990880:'JCTS1', 500990881:'JCTS2', 500990882:'JCTS3', 500990879:'JCTS4', 500990878:'JCTS5'},  // hangars are labelled inside their box unless listed here
+  devil: {chancePer10Min: 0.02, showSec: 90},   // rare Jersey Devil sighting (?devil=1 summons one now)
   msgEvery: 3,
   msgHours: 24,                             // each of your messages shows for this long after you commit it, then never again
   repo: 'johngazzara/lke-ops-map',                              // ticker: one of your messages (messages.txt) after every 3 headlines
@@ -1113,6 +1116,27 @@ async function loadForecast(){
   }catch(e){ console.warn('forecast unavailable', e); }
 }
 loadForecast(); setInterval(loadForecast, 60*60e3);
+
+/* ======================== JERSEY DEVIL (rare, harmless easter egg) ======================== */
+const DEVIL_SVG = `<svg width="34" height="34" viewBox="0 0 64 64" style="display:block;overflow:visible">
+  <g fill="#1c1917" stroke="#ef4444" stroke-width="1.6" stroke-linejoin="round">
+    <path d="M30 24 12 10 4 14l6 4-8 3 9 3-6 6 12-3 8 5Z"/><path d="M34 24 52 10l8 4-6 4 8 3-9 3 6 6-12-3-8 5Z"/>
+    <path d="M27 14c-1-4-3-6-6-7 3 3 3 5 3 8Zm10 0c1-4 3-6 6-7-3 3-3 5-3 8Z"/>
+    <path d="M24 22c0-7 3-10 8-10s8 3 8 10l-2 4h-12Z"/>
+    <path d="M25 26h14l2 12-4 6 2 10-4-1-1-8-2 0-1 8-4 1 2-10-4-6Z"/>
+    <path d="M36 44c6 2 10 6 12 12l3-4-1 6-6-1 3-1c-2-5-6-9-11-10Z"/></g>
+  <circle cx="29" cy="19" r="1.5" fill="#fde047"/><circle cx="35" cy="19" r="1.5" fill="#fde047"/></svg>`;
+let devilMk = null;
+function devilSighting(){
+  if(devilMk) return;
+  const ang = Math.random() * 2 * Math.PI, mi = 3 + Math.random() * 6;                   // somewhere in the pines, 3–9 mi out
+  const ll = [CFG.center[0] + (mi / 69) * Math.cos(ang), CFG.center[1] + (mi / 53) * Math.sin(ang)];
+  devilMk = L.marker(ll, {pane:'air', interactive:false, icon:L.divIcon({className:'', iconSize:[34,34], iconAnchor:[17,17],
+    html:`<div class="devil">${DEVIL_SVG}</div><span style="position:absolute;left:50%;top:36px;transform:translateX(-50%);font:700 11px Inter,sans-serif;color:#fca5a5;text-shadow:0 0 3px #000,0 0 3px #000;white-space:nowrap">Jersey Devil sighting?</span>`})}).addTo(map);
+  setTimeout(() => { map.removeLayer(devilMk); devilMk = null; }, CFG.devil.showSec * 1000);
+}
+if(/[?&]devil=1/.test(location.search)) setTimeout(devilSighting, 3000);
+setInterval(() => { if(Math.random() < CFG.devil.chancePer10Min) devilSighting(); }, 10*60e3);
 
 /* ======================== NWS ALERTS ======================== */
 async function loadAlerts(){
