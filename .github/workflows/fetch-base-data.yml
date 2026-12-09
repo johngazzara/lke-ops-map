@@ -17,7 +17,6 @@ jobs:
                && python3 -c "import json;assert json.load(open('osm.json'))['elements']"; then echo "ok from $H"; break; fi
           done
           python3 -c "import json;d=json.load(open('osm.json'));json.dump(d,open('lakehurst.json','w'),separators=(',',':'));print(len(d['elements']),'elements')"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: lakehurst
-          path: lakehurst.json
+      - name: Print data (gzip + base64) for retrieval from the log
+        run: |
+          echo "BEGIN-LAKEHURST-DATA"; gzip -9c lakehurst.json | base64 -w 0; echo; echo "END-LAKEHURST-DATA"
