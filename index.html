@@ -211,6 +211,7 @@ const CFG = {
   // Facilities to highlight, drawn on top of everything in the base layer. Each is a line through its points.
   // Example: {name:'RALS', color:'#f472b6', width:6, pts:[[40.0300,-74.3500],[40.0350,-74.3400]]}
   sites: [],
+  lakehurstWestLon: -74.465,                // base perimeter is drawn east of this longitude (Lakehurst side)
   stations: ['KNEL','KWRI','KMJX','KBLM','KACY','KTTN'],
   primary: 'KWRI',
   trafficRadiusNm: 40,
@@ -635,10 +636,22 @@ async function loadBase(){
         return;
       }
       if(t.aeroway) return;
-      const k = classify(t.name || t.official_name || t.operator); if(k !== 'lakehurst') return;
+      // OpenStreetMap has no separate Lakehurst area, only the whole Joint Base. Draw the joint-base
+      // perimeter east of CFG.lakehurstWestLon, which is the Lakehurst side of the base.
+      const k = classify(t.name || t.official_name || t.operator); if(k !== 'lakehurst' && k !== 'jb') return;
+      const raw = [];
+      if(el.type === 'way' && el.geometry) raw.push(el.geometry.map(p => [p.lat, p.lon]));
+      if(el.type === 'relation') (el.members || []).forEach(m => { if(m.role !== 'inner' && m.geometry) raw.push(m.geometry.map(p => [p.lat, p.lon])); });
       const lines = [];
-      if(el.type === 'way' && el.geometry) lines.push(el.geometry.map(p => [p.lat, p.lon]));
-      if(el.type === 'relation') (el.members || []).forEach(m => { if(m.role !== 'inner' && m.geometry) lines.push(m.geometry.map(p => [p.lat, p.lon])); });
+      const W = CFG.lakehurstWestLon, cut = (p, q) => [p[0] + (q[0]-p[0]) * (W-p[1]) / (q[1]-p[1]), W];
+      raw.forEach(ll => { let run = [];
+        ll.forEach((p, i) => {
+          const q = ll[i-1], inP = p[1] >= W, inQ = q && q[1] >= W;
+          if(q && inP !== inQ) run.push(cut(q, p));                 // crossing the cutoff: add the exact crossing point
+          if(inP) run.push(p);
+          else { if(run.length > 1) lines.push(run); run = []; }
+        });
+        if(run.length > 1) lines.push(run); });
       lines.forEach(ll => L.polyline(ll, {pane:'base', color:BASE_COL.lakehurst, weight:3, opacity:.95, interactive:false}).addTo(groups.base));
       if(lines.length && !labelled.lh){ labelled.lh = 1;
         baseLbl(L.latLngBounds(lines.flat()).getNorthEast(), 'NAES Lakehurst', BASE_COL.lakehurst).addTo(groups.base); }
