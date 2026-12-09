@@ -41,6 +41,9 @@ for wid, (refs, t) in ways.items():
           and abs(sum(p['lon'] for p in g) / len(g) + 74.3712) < 0.0047)
     if jc:
         t = dict(t, _jump='1')
+    # Named or numbered buildings / places anywhere on base (hangars, eateries, building numbers), for labels.
+    if ('building' in t or 'amenity' in t or 'aeroway' in t) and any(k in t for k in ('name', 'ref', 'addr:housenumber', 'building:ref')):
+        t = dict(t, _named='1'); keep = True
     # Buildings at the SE end of RALS (EMALS, steam catapults, 355) so labels can snap onto them.
     if 'building' in t and len(g) > 2:
         cy, cx = sum(p['lat'] for p in g) / len(g), sum(p['lon'] for p in g) / len(g)
@@ -52,6 +55,9 @@ for wid, (refs, t) in ways.items():
         c = {'lat': sum(p['lat'] for p in g) / len(g), 'lon': sum(p['lon'] for p in g) / len(g)}
         out.append({'type': 'node', 'id': int(wid), 'tags': t, **c})
 for nid, (lat, lon, t) in nodes.items():
+    if any(k in t for k in ('name', 'ref', 'addr:housenumber')) and ('amenity' in t or 'building' in t or 'shop' in t or 'aeroway' in t or 'historic' in t):
+        out.append({'type': 'node', 'id': int(nid), 'tags': dict(t, _named='1'), 'lat': lat, 'lon': lon})
+        continue
     if is_tower(t):
         out.append({'type': 'node', 'id': int(nid), 'tags': t, 'lat': lat, 'lon': lon})
 for rid, (members, t) in rels.items():
