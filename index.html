@@ -246,7 +246,7 @@ details.rawd{margin-top:4px}
 .fc .d{font-weight:700;color:var(--ink)}
 .fc svg{width:24px;height:24px;margin:1px 0}
 .fc .hi{font:700 13px var(--mono);color:var(--ink)}.fc .lo{font:12px var(--mono)}
-.fc .pp{color:#60a5fa;font-weight:600}.fc .pp.z{opacity:.35}.fc .wk{font-size:10px}
+.fc .pp{color:#60a5fa;font-weight:600}.fc .pp.z{opacity:.35}
 </style>
   <section class="sec" id="fcSec" hidden>
     <h2><span>7-day forecast · Lakehurst</span><span id="fcAge"></span></h2>
@@ -1100,14 +1100,14 @@ function wxGlyph(code){
 async function loadForecast(){
   try{
     const [la, lo] = CFG.center;
-    const j = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max&temperature_unit=fahrenheit&wind_speed_unit=kn&timezone=America%2FNew_York&forecast_days=7`);
+    const j = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&temperature_unit=fahrenheit&timezone=America%2FNew_York&forecast_days=7`);
     const d = j.daily; if(!d || !d.time) throw new Error('no data');
     $('fc').innerHTML = d.time.map((day, i) => {
       const name = i === 0 ? 'Today' : new Date(day + 'T12:00').toLocaleDateString([], {weekday:'short'});
-      const pp = d.precipitation_probability_max[i] ?? 0, wk = Math.round(d.wind_speed_10m_max[i]), gk = Math.round(d.wind_gusts_10m_max[i]);
+      const pp = d.precipitation_probability_max[i] ?? 0;
       return `<div title="${esc(day)}"><span class="d">${esc(name)}</span>${wxGlyph(d.weather_code[i])}
         <span class="hi">${Math.round(d.temperature_2m_max[i])}°</span><span class="lo">${Math.round(d.temperature_2m_min[i])}°</span>
-        <span class="pp${pp < 20 ? ' z' : ''}">${pp}%</span><span class="wk" style="color:${windCol(gk)}">${wk}G${gk}</span></div>`;
+        <span class="pp${pp < 20 ? ' z' : ''}">${pp}%</span></div>`;
     }).join('');
     $('fcSec').hidden = false;
   }catch(e){ console.warn('forecast unavailable', e); }
