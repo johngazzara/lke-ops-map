@@ -20,6 +20,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1
 #map{position:relative;background:#0a0e16}
 .leaflet-container{background:#0a0e16;font:inherit}
 .rdr-blur{filter:blur(3px)}
+.z-lo .lbl-detail{display:none}
 .base-dark{filter:brightness(1.7) contrast(1.05)}
 .osm-dark{filter:invert(1) hue-rotate(180deg) brightness(.8) contrast(.9) saturate(.4)}
 button{font:inherit;color:inherit;cursor:pointer}
@@ -261,6 +262,9 @@ const map = L.map('map', {zoomControl:false, attributionControl:true, preferCanv
 L.control.zoom({position:'topright'}).addTo(map);
 // The floating panels sit inside the map: keep their clicks, taps and scrolls from reaching it.
 ['top','layers','ltgBanner'].forEach(id => { L.DomEvent.disableClickPropagation($(id)); L.DomEvent.disableScrollPropagation($(id)); });
+// Detail labels on the base (tower, tracks, jump circle) only once zoomed in enough to read them.
+const zoomCls = () => $('map').classList.toggle('z-lo', map.getZoom() < 13);
+map.on('zoomend', zoomCls); zoomCls();
 // Return to the home view after 60 s without anyone touching the map (it lives on a TV).
 let idleT = null;
 const goHome = () => { map.closePopup(); map.setView(CFG.center, CFG.zoom); };
@@ -594,13 +598,13 @@ connectLtg(); setInterval(updateLtg, 5000);
 const BASE_COL = {mcguire:'#60a5fa', dix:'#4ade80', lakehurst:'#fbbf24', jb:'#e2e8f0'};
 const BASE_NAME = {mcguire:'McGuire', dix:'Dix', lakehurst:'Lakehurst'};
 const BBOX = '39.98,-74.47,40.08,-74.28';
-async function cachedJSON(key, url, opt){
+async function cachedJSON(key, url, opt, older){
   const hit = store.get('geo.' + key, null);
   if(hit && Date.now() - hit.t < 7*864e5) return hit.d;
-  try{ const d = await getJSON(url, opt, 30000); store.set('geo.' + key, {t: Date.now(), d}); return d; }
-  catch(e){ if(hit) return hit.d; throw e; }
+  try{ const d = await getJSON(url, opt, 90000); store.set('geo.' + key, {t: Date.now(), d}); return d; }
+  catch(e){ const o = hit || (older && store.get('geo.' + older, null)); if(o) return o.d; throw e; }   // keep the last good copy
 }
-const baseLbl = (ll, txt, col) => L.marker(ll, {pane:'base', interactive:false, icon:L.divIcon({className:'',
+const baseLbl = (ll, txt, col, detail) => L.marker(ll, {pane:'base', interactive:false, icon:L.divIcon({className: detail ? 'lbl-detail' : '',
   html:`<span style="font:700 12px Inter,sans-serif;color:${col};text-shadow:0 0 3px #000,0 0 3px #000;white-space:nowrap">${esc(txt)}</span>`, iconSize:null, iconAnchor:[0,0]})});
 function classify(name){ const n = (name||'').toLowerCase();
   if(/joint base/.test(n)) return 'jb';
@@ -612,10 +616,10 @@ async function loadBase(){
   groups.base.clearLayers();
   // 1. Lakehurst boundary, runways (RALS) and test tracks (OpenStreetMap, through the Worker)
   try{
-    const ql = `[out:json][timeout:25];(wr["landuse"="military"](${BBOX});wr["military"](${BBOX});way["aeroway"="runway"](${BBOX});way["railway"](around:3000,${CFG.center[0]},${CFG.center[1]});way["highway"]["name"~"Pinehurst",i](39.95,-74.52,40.10,-74.30););out geom;`;
+    const ql = `[out:json][timeout:25];(wr["landuse"="military"](${BBOX});wr["military"](${BBOX});way["aeroway"="runway"](${BBOX});way["railway"](around:3000,${CFG.center[0]},${CFG.center[1]});way["highway"]["name"~"Pinehurst|New Egypt",i](39.95,-74.52,40.10,-74.30););out geom;`;
     const j = CFG.worker
-      ? await cachedJSON('osm4', `${CFG.worker}/osm`)
-      : await cachedJSON('osm4', 'https://overpass-api.de/api/interpreter', {method:'POST', body:'data=' + encodeURIComponent(ql), headers:{'Content-Type':'application/x-www-form-urlencoded'}});
+      ? await cachedJSON('osm6', `${CFG.worker}/osm`, undefined, 'osm4')
+      : await cachedJSON('osm6', 'https://overpass-api.de/api/interpreter', {method:'POST', body:'data=' + encodeURIComponent(ql), headers:{'Content-Type':'application/x-www-form-urlencoded'}});
     const labelled = {}, [cy, cx] = CFG.center;
     const near = ll => Math.min(...ll.map(p => distNm(cy, cx, p[0], p[1])));
     const runways = (j.elements || []).filter(el => el.tags && el.tags.aeroway === 'runway' && el.geometry)
@@ -625,15 +629,23 @@ async function loadBase(){
       const isR = r === rals, col = isR ? '#22d3ee' : '#f8fafc';
       L.polyline(r.ll, {pane:'base', color:'#0a0e16', weight:isR ? 12 : 9, opacity:.7, interactive:false}).addTo(groups.base);
       L.polyline(r.ll, {pane:'base', color:col, weight:isR ? 6 : 4, interactive:false}).addTo(groups.base);
-      if(isR) baseLbl(r.ll[0], 'RALS', col).addTo(groups.base);
+      if(isR){
+        baseLbl(r.ll[0], 'RALS', col).addTo(groups.base);
+        const a = r.ll[0], b = r.ll[r.ll.length-1], mid = [(a[0]+b[0])/2 + .0012, (a[1]+b[1])/2];   // ~130 m north of centre
+        L.marker(mid, {pane:'base', interactive:false, icon:L.divIcon({className:'lbl-detail', iconSize:null, iconAnchor:[7,7],
+          html:`<div style="display:flex;align-items:center;gap:5px;font:700 12px Inter,sans-serif;color:${col};text-shadow:0 0 3px #000,0 0 3px #000;white-space:nowrap">
+            <svg width="14" height="14" viewBox="0 0 14 14"><path d="M5 13 6 5H4V2h6v3H8l1 8Z" fill="${col}" stroke="#0a0e16"/></svg>RALS Tower</div>`})}).addTo(groups.base);
+      }
     });
     const field = runways.filter(r => r !== rals);                   // the main airfield: one label, not one per runway
     if(field.length) baseLbl(L.latLngBounds(field.flatMap(r => r.ll)).getNorthEast(), 'KNEL', '#f8fafc').addTo(groups.base);
     // West edge of the base = Pinehurst Road. Build a "road longitude at this latitude" lookup.
-    // Only the Pinehurst Road on the base's west side (another street named Pinehurst is in Lakehurst town).
-    const roadPts = (j.elements || []).filter(el => el.tags && el.tags.highway && /pinehurst/i.test(el.tags.name || '') && el.geometry
-        && el.geometry.reduce((s, p) => s + p.lon, 0) / el.geometry.length < CFG.pinehurstMaxLon)
-      .flatMap(el => el.geometry.map(p => [p.lat, p.lon])).sort((a, b) => a[0] - b[0]);
+    // West edge: Pinehurst Road, then the New Egypt road it turns into to the south. Only points in the strip
+    // beside the base, so the other Pinehurst street in Lakehurst town and the far end of New Egypt Rd are ignored.
+    const roadPts = (j.elements || []).filter(el => el.tags && el.tags.highway && /pinehurst|new egypt/i.test(el.tags.name || '') && el.geometry)
+      .flatMap(el => el.geometry.map(p => [p.lat, p.lon]))
+      .filter(p => p[1] < CFG.pinehurstMaxLon && p[1] > CFG.lakehurstWestLon - .02)
+      .sort((a, b) => a[0] - b[0]);
     const westAt = lat => {
       if(roadPts.length < 2) return CFG.lakehurstWestLon;
       if(lat <= roadPts[0][0]) return roadPts[0][1];
@@ -642,17 +654,18 @@ async function loadBase(){
       const a = roadPts[i-1], b = roadPts[i], f = (lat - a[0]) / ((b[0] - a[0]) || 1);
       return a[1] + f * (b[1] - a[1]);
     };
-    const crossLats = [];
+    const crossLats = [], trackLines = [];
     (j.elements || []).forEach(el => {
       const t = el.tags || {};
       if(t.highway) return;
       if(t.railway && el.geometry){                                   // test tracks next to the building
         const ll = el.geometry.map(p => [p.lat, p.lon]);
         if(near(ll) > 1.5) return;
+        trackLines.push(ll);
         L.polyline(ll, {pane:'base', color:'#0a0e16', weight:8, opacity:.7, interactive:false}).addTo(groups.base);
         L.polyline(ll, {pane:'base', color:'#f472b6', weight:4, interactive:false}).addTo(groups.base);
         if(!labelled.tracks){ labelled.tracks = 1;
-          const e = ll.reduce((a, p) => p[1] > a[1] ? p : a); baseLbl(e, 'Test tracks', '#f472b6').addTo(groups.base); }
+          const e = ll.reduce((a, p) => p[1] > a[1] ? p : a); baseLbl(e, 'Test Tracks', '#f472b6', true).addTo(groups.base); }
         return;
       }
       if(t.aeroway) return;
@@ -677,6 +690,12 @@ async function loadBase(){
       if(lines.length && !labelled.lh){ labelled.lh = 1;
         baseLbl(L.latLngBounds(lines.flat()).getNorthEast(), 'NAES Lakehurst', BASE_COL.lakehurst).addTo(groups.base); }
     });
+    // EMALS and the steam catapults sit at the southwest end of the track group.
+    if(trackLines.length){
+      const sw = trackLines.map(ll => ll.reduce((a, p) => p[1] < a[1] ? p : a)).reduce((a, p) => p[0] < a[0] ? p : a);
+      L.marker([sw[0] - .0012, sw[1] - .0010], {pane:'base', interactive:false, icon:L.divIcon({className:'lbl-detail', iconSize:null, iconAnchor:[60,0],
+        html:'<span style="font:700 12px Inter,sans-serif;color:#f472b6;text-shadow:0 0 3px #000,0 0 3px #000;white-space:nowrap">EMALS · Steam Cats</span>'})}).addTo(groups.base);
+    }
     // Close the outline along Pinehurst Road between where the perimeter meets it.
     if(crossLats.length >= 2){
       const lo = Math.min(...crossLats), hi = Math.max(...crossLats);
@@ -686,7 +705,7 @@ async function loadBase(){
   }catch(e){ console.warn('OSM base data unavailable', e); }
   if(CFG.jumpCircle){
     L.circle(CFG.jumpCircle.center, {pane:'base', radius:CFG.jumpCircle.radiusM, color:'#a78bfa', weight:2.5, fill:false, interactive:false}).addTo(groups.base);
-    baseLbl([CFG.jumpCircle.center[0] + CFG.jumpCircle.radiusM/111320 + .0012, CFG.jumpCircle.center[1] - .004], 'Jump circle', '#a78bfa').addTo(groups.base);
+    baseLbl([CFG.jumpCircle.center[0] + CFG.jumpCircle.radiusM/111320 + .0012, CFG.jumpCircle.center[1] - .004], 'Jump Circle', '#a78bfa', true).addTo(groups.base);
   }
   // 2. Facilities you listed in CFG.sites (RALS, test tracks…)
   CFG.sites.forEach(f => {
