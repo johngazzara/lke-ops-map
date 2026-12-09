@@ -47,4 +47,4 @@ filters/blur/shadows, CARTO dark tiles instead of the inverted filter, no wind g
 Sidebar can be hidden with the tab on the map's right edge (remembered per browser).
 `KEEP` block: nightly reload 03:30, reload if aircraft and weather both stop updating for 15 min, reload if JS heap > 70%.
 Controls/cursor auto-hide after 5 s idle; map returns to the 10 mi home view after 60 s; auto zoom-out to 20 mi for
-lightning or aircraft below 10,000 ft (`CFG.autoZoom`). Tile layers use keepBuffer:1; traffic radius 25 nm.
+lightning only (`CFG.autoZoom`). Default basemap is Satellite (Esri World Imagery). Tile layers use keepBuffer:1; traffic radius 25 nm.

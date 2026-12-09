@@ -261,8 +261,8 @@ const CFG = {
   center: [40.03200, -74.40106],           // our building, NAES Lakehurst (40°01'55.2"N 74°24'03.8"W)
   zoom: 11,                                 // starting zoom before the home view is fitted
   homeRadiusMi: 10,                         // home view fits this ring; the map returns here after 60 s untouched
-  // Zoom out to the 20 mi ring for a while when something worth seeing appears just outside the home view.
-  autoZoom: {outRadiusMi: 20, holdMs: 45e3, cooldownMs: 3*60e3, maxAltFt: 10000},
+  // Zoom out to the 20 mi ring for a while when lightning strikes just outside the home view.
+  autoZoom: {outRadiusMi: 20, holdMs: 45e3, cooldownMs: 3*60e3},
   // Facilities to highlight, drawn on top of everything in the base layer. Each is a line through its points.
   // Example: {name:'RALS', color:'#f472b6', width:6, pts:[[40.0300,-74.3500],[40.0350,-74.3400]]}
   sites: [],
@@ -371,7 +371,7 @@ const ringBounds = mi => L.latLng(CFG.center).toBounds(mi * 1609.34 * 2);
 const goHome = () => { map.closePopup(); outUntil = 0; $('zoomNote').style.display = 'none'; map.flyToBounds(ringBounds(CFG.homeRadiusMi), {padding:[24, 24], duration:1.2}); };
 ['mousedown','touchstart','wheel','keydown'].forEach(ev => document.addEventListener(ev, () => { lastUser = Date.now(); clearTimeout(idleT); idleT = setTimeout(goHome, 60e3); }, {passive:true}));
 map.fitBounds(ringBounds(CFG.homeRadiusMi), {padding:[24, 24]});
-// Momentary zoom-out (lightning or a low aircraft between the home ring and the outer ring). Never while someone is using the map.
+// Momentary zoom-out for lightning between the home ring and the outer ring. Never while someone is using the map.
 function autoZoomOut(why){
   const now = Date.now();
   if(now - lastUser < 60e3 || now - loadedAt < 30e3) return;
@@ -416,8 +416,7 @@ Object.values(groups).forEach(g => g.addTo(map));
 L.circleMarker(CFG.center, {radius:5, color:'#fff', weight:2, fillColor:'#0ea5e9', fillOpacity:1, interactive:false}).addTo(groups.rings);
 
 /* ======================== LAYER TOGGLES ======================== */
-const state = Object.assign({radar:true,traffic:true,labels:true,trails:true,lightning:true,alerts:true,rings:true,base:true,wind:false,basemap:'dark'}, store.get('layers', {}));
-if(state.dark === false && !store.get('layers', {}).basemap) state.basemap = 'light';   // carry over the old Dark map toggle
+const state = Object.assign({radar:true,traffic:true,labels:true,trails:true,lightning:true,alerts:true,rings:true,base:true,wind:false,basemap:'sat'}, store.get('layers', {}));
 let baseNow = null;
 function applyLayers(){
   document.querySelectorAll('#toggles button').forEach(b => b.setAttribute('aria-pressed', !!state[b.dataset.l]));
@@ -677,16 +676,8 @@ function acPopup(a){
   return `<div class="pop"><h4>${esc((a.flight||'').trim() || a.hex)}${(a.dbFlags&1)?' <span class="mil">MIL</span>':''}</h4><table>${rows.map(([k,v]) => `<tr><td>${k}</td><td>${esc(v??'--')}</td></tr>`).join('')}</table>
     <a href="https://globe.adsb.fi/?icao=${esc(a.hex)}" target="_blank" rel="noopener" style="color:#60a5fa">Open track ↗</a></div>`;
 }
-let trafficLoaded = false;
 function drawTraffic(list){
   const seen = new Set();
-  if(trafficLoaded) list.forEach(a => {
-    const mi = nm2mi(a._d), low = a.alt_baro === 'ground' || (typeof a.alt_baro === 'number' && a.alt_baro <= CFG.autoZoom.maxAltFt);
-    const prev = ac.get(a.hex), prevMi = prev && prev.a ? nm2mi(prev.a._d) : Infinity;
-    if(low && a.alt_baro !== 'ground' && mi > CFG.homeRadiusMi && mi <= CFG.autoZoom.outRadiusMi && prevMi > CFG.autoZoom.outRadiusMi)
-      autoZoomOut(`✈ ${(a.flight || '').trim() || a.hex.toUpperCase()} ${mi.toFixed(0)} mi ${compass(a._b)} · ${Number(a.alt_baro).toLocaleString()} ft`);
-  });
-  trafficLoaded = true;
   list.forEach(a => {
     if(a.lat == null || a.lon == null) return;
     seen.add(a.hex);
