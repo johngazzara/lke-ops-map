@@ -241,7 +241,18 @@ details.rawd{margin-top:4px}
 .row{padding:5px 2px;gap:8px}
 .row small{display:inline;margin-left:6px}
 .alert{padding:6px 9px;margin-bottom:4px}
+.fc{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;padding:7px 6px;text-align:center}
+.fc div{display:flex;flex-direction:column;align-items:center;gap:1px;font-size:11px;color:var(--dim);line-height:1.2}
+.fc .d{font-weight:700;color:var(--ink)}
+.fc svg{width:24px;height:24px;margin:1px 0}
+.fc .hi{font:700 13px var(--mono);color:var(--ink)}.fc .lo{font:12px var(--mono)}
+.fc .pp{color:#60a5fa;font-weight:600}.fc .pp.z{opacity:.35}.fc .wk{font-size:10px}
 </style>
+  <section class="sec" id="fcSec" hidden>
+    <h2><span>7-day forecast · Lakehurst</span><span id="fcAge"></span></h2>
+    <div class="card fc" id="fc"></div>
+  </section>
+
   <section class="sec">
     <h2><span>Lightning · last 15 min</span><span id="ltgFeed"></span></h2>
     <div class="card">
@@ -656,6 +667,9 @@ setInterval(() => { $('wxAge').textContent = wxAt ? 'updated '+ago(Date.now()-wx
 loadWx(); setInterval(loadWx, CFG.wxPollMs);
 
 /* ======================== TRAFFIC (ADS-B) ======================== */
+// List text uses the same hue as the map icon; darker on the light interface so it stays readable.
+const acTextCol = alt => { if(alt === 'ground') return 'var(--dim)'; const x = Math.max(0, Math.min(1, (alt||0)/40000));
+  return document.documentElement.dataset.ui === 'light' ? `hsl(${30 + x*250},85%,36%)` : `hsl(${30 + x*250},90%,65%)`; };
 const altColor = a => { if(a === 'ground') return '#94a3b8'; const x = Math.max(0, Math.min(1, (a||0)/40000)); return `hsl(${30 + x*250},90%,60%)`; };
 $('altLegend').innerHTML = Array.from({length:9}, (_,i) => `<span style="background:${i===0?'#94a3b8':altColor(i*5000)}"></span>`).join('');
 /* Aircraft silhouettes, all drawn nose-up in a -13..13 box. Picked from the ADS-B emitter category
@@ -734,7 +748,7 @@ function drawTraffic(list){
   $('acList').innerHTML = sorted.length ? sorted.slice(0,25).map(a => {
     const mil = (a.dbFlags&1)===1, emer = /^(7500|7600|7700)$/.test(a.squawk||'');
     const alt = a.alt_baro === 'ground' ? 'GND' : a.alt_baro!=null ? Number(a.alt_baro).toLocaleString()+' ft' : '--';
-    return `<button class="row" data-h="${esc(a.hex)}"><span><b class="${emer?'emer':mil?'mil':''}">${esc((a.flight||'').trim() || a.hex.toUpperCase())}</b><small>${esc(a.t||'unknown type')}${mil?' · military':''}${emer?' · SQK '+esc(a.squawk):''}</small></span>
+    return `<button class="row" data-h="${esc(a.hex)}"><span><b class="${emer?'emer':''}" style="${emer ? '' : 'color:' + acTextCol(a.alt_baro)}">${esc((a.flight||'').trim() || a.hex.toUpperCase())}</b><small>${esc(a.t||'unknown type')}${mil?' · military':''}${emer?' · SQK '+esc(a.squawk):''}</small></span>
       <span class="n">${esc(alt)}</span><span class="n">${a._d.toFixed(1)} nm ${compass(a._b)}</span></button>`; }).join('')
     : '<div class="empty">No aircraft reporting position in range.</div>';
 }
@@ -1064,6 +1078,41 @@ async function loadNews(){
   }catch(e){ console.warn('news unavailable', e); }
 }
 if(CFG.worker){ loadNews(); setInterval(loadNews, 15*60e3); }
+
+/* ======================== 7-DAY FORECAST (Open-Meteo, hourly refresh) ======================== */
+// Simple weather glyphs drawn in SVG (WMO weather codes from Open-Meteo).
+function wxGlyph(code){
+  const sun = '<circle cx="12" cy="12" r="5" fill="#fbbf24"/><g stroke="#fbbf24" stroke-width="2" stroke-linecap="round"><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></g>';
+  const cloud = (y = 0, c = '#cbd5e1') => `<path d="M7 ${18+y}h10a4 4 0 0 0 .5-8A5.5 5.5 0 0 0 7 ${11+y}a3.5 3.5 0 0 0 0 7Z" fill="${c}"/>`;
+  const drops = '<g stroke="#60a5fa" stroke-width="2" stroke-linecap="round"><path d="M8 20l-1 2.5M12 20l-1 2.5M16 20l-1 2.5"/></g>';
+  const flakes = '<g fill="#e2e8f0"><circle cx="8" cy="21.5" r="1.3"/><circle cx="12" cy="22.5" r="1.3"/><circle cx="16" cy="21.5" r="1.3"/></g>';
+  const bolt = '<path d="M13 17l-3 5h3l-1 3 4-5.5h-3l1.5-2.5Z" fill="#facc15"/>';
+  let g;
+  if(code === 0) g = sun;
+  else if(code <= 2) g = '<g transform="translate(-3 -3) scale(.8)">' + sun + '</g>' + cloud(1);
+  else if(code === 3) g = cloud(0, '#94a3b8');
+  else if(code === 45 || code === 48) g = '<g stroke="#94a3b8" stroke-width="2" stroke-linecap="round"><path d="M4 9h16M3 13h18M5 17h14"/></g>';
+  else if(code >= 95) g = cloud(-3, '#64748b') + bolt;
+  else if((code >= 71 && code <= 77) || code === 85 || code === 86) g = cloud(-3) + flakes;
+  else g = cloud(-3, '#94a3b8') + drops;                                   // drizzle / rain / showers
+  return `<svg viewBox="0 0 24 24">${g}</svg>`;
+}
+async function loadForecast(){
+  try{
+    const [la, lo] = CFG.center;
+    const j = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max&temperature_unit=fahrenheit&wind_speed_unit=kn&timezone=America%2FNew_York&forecast_days=7`);
+    const d = j.daily; if(!d || !d.time) throw new Error('no data');
+    $('fc').innerHTML = d.time.map((day, i) => {
+      const name = i === 0 ? 'Today' : new Date(day + 'T12:00').toLocaleDateString([], {weekday:'short'});
+      const pp = d.precipitation_probability_max[i] ?? 0, wk = Math.round(d.wind_speed_10m_max[i]), gk = Math.round(d.wind_gusts_10m_max[i]);
+      return `<div title="${esc(day)}"><span class="d">${esc(name)}</span>${wxGlyph(d.weather_code[i])}
+        <span class="hi">${Math.round(d.temperature_2m_max[i])}°</span><span class="lo">${Math.round(d.temperature_2m_min[i])}°</span>
+        <span class="pp${pp < 20 ? ' z' : ''}">${pp}%</span><span class="wk" style="color:${windCol(gk)}">${wk}G${gk}</span></div>`;
+    }).join('');
+    $('fcSec').hidden = false;
+  }catch(e){ console.warn('forecast unavailable', e); }
+}
+loadForecast(); setInterval(loadForecast, 60*60e3);
 
 /* ======================== NWS ALERTS ======================== */
 async function loadAlerts(){
