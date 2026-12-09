@@ -195,7 +195,6 @@ details.rawd summary::-webkit-details-marker{display:none}
 </style>
 <aside id="side">
   <section class="sec">
-    <h2><span>KWRI · McGuire Field</span><span id="wxAge"></span></h2>
     <div class="card" id="stnCard"><div class="raw">Loading METARs…</div></div>
     <div class="card" style="margin-top:8px">
       <h2 style="margin:0"><span>TAF · next 24 h</span><span id="tafStn"></span></h2>
@@ -675,7 +674,6 @@ async function loadWx(){
     if(!wxAt) $('stnCard').innerHTML = `<div class="empty">Could not reach aviationweather.gov (${esc(e.message)}). If this is a CORS block, set <code>awcBase</code> to a proxy.</div>`;
   }
 }
-setInterval(() => { $('wxAge').textContent = wxAt ? 'updated '+ago(Date.now()-wxAt) : ''; }, 15e3);
 loadWx(); setInterval(loadWx, CFG.wxPollMs);
 
 /* ======================== TRAFFIC (ADS-B) ======================== */
