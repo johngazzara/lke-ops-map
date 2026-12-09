@@ -1,0 +1,16 @@
+# Deploys worker.js to Cloudflare whenever it (or this config) changes on main.
+# Needs one repository secret: CLOUDFLARE_API_TOKEN (Cloudflare token with "Edit Cloudflare Workers" permission).
+name: Deploy Worker
+on:
+  push:
+    branches: [main]
+    paths: [worker.js, wrangler.toml, .github/workflows/deploy-worker.yml]
+  workflow_dispatch:
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}

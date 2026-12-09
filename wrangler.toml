@@ -1,0 +1,7 @@
+# Cloudflare Worker config, used by the GitHub Action to deploy worker.js.
+# The CARTO_KEY secret lives in Cloudflare and is kept across deploys; it is never in this repo.
+name = "lke-ops"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+account_id = "3a21df547277fa112f4be0c23a58f1ff"
