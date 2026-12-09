@@ -305,7 +305,9 @@ const CFG = {
   osmLabelPos: {'Hangar Number 4':'above'},
   // OpenStreetMap rail ways -> track names (Track 1 is the short northern one; numbered north to south).
   trackNames: {500990880:'JCTS1', 500990881:'JCTS2', 500990882:'JCTS3', 500990879:'JCTS4', 500990878:'JCTS5'},  // hangars are labelled inside their box unless listed here
-  msgEvery: 3,                              // ticker: one of your messages (messages.txt) after every 3 headlines
+  msgEvery: 3,
+  msgHours: 24,                             // each of your messages shows for this long after you commit it, then never again
+  repo: 'johngazzara/lke-ops-map',                              // ticker: one of your messages (messages.txt) after every 3 headlines
   places: [
     {name:'672',        pos:[40.03200, -74.40106]},
     {name:'355',        pos:[40.01926, -74.37342]},   // OSM building 993722047
@@ -1008,12 +1010,35 @@ loadBase(); setInterval(loadBase, 24*3600e3);
 /* ======================== NEWS TICKER (USNI News via the Worker) ========================
    One CSS animation moves the strip (cheap on TVs). The list is written twice so the loop is seamless. */
 // Your own messages come from messages.txt in the repo (one per line; '#' = comment; '!' = urgent, shown in red).
-// They are mixed in after every CFG.msgEvery headlines.
+// They are mixed in after every CFG.msgEvery headlines, and each one expires CFG.msgHours after the commit that added it.
+// The commit history comes from GitHub's public API (commit details are cached, so only ~4 small calls an hour).
+// If GitHub can't be reached, a message's clock starts when this screen first showed it.
+async function msgAddedTimes(){
+  const cache = store.get('msgCommits', {}), times = {};
+  const list = await getJSON(`https://api.github.com/repos/${CFG.repo}/commits?path=messages.txt&per_page=30`, {headers:{Accept:'application/vnd.github+json'}}, 15000);
+  for(const c of list){
+    if(cache[c.sha]) continue;
+    const d = await getJSON(`https://api.github.com/repos/${CFG.repo}/commits/${c.sha}`, {headers:{Accept:'application/vnd.github+json'}}, 15000);
+    const f = (d.files || []).find(x => x.filename === 'messages.txt');
+    cache[c.sha] = {t: Date.parse(c.commit.committer.date), added: f && f.patch ? f.patch.split('\n').filter(l => l.startsWith('+') && !l.startsWith('+++')).map(l => l.slice(1).trim()) : []};
+  }
+  const keep = {}; list.forEach(c => { keep[c.sha] = cache[c.sha]; });          // forget commits that fell off the list
+  store.set('msgCommits', keep);
+  list.forEach(c => (keep[c.sha].added || []).forEach(line => { if(!(line in times)) times[line] = keep[c.sha].t; }));   // newest add wins
+  return times;
+}
 async function loadMessages(){
   try{
     const r = await fetch('messages.txt?t=' + Math.floor(Date.now() / 300e3), {cache:'no-store'});
     if(!r.ok) return [];
-    return (await r.text()).split(/\r?\n/).map(l => l.trim()).filter(l => l && !l.startsWith('#'))
+    const lines = (await r.text()).split(/\r?\n/).map(l => l.trim()).filter(l => l && !l.startsWith('#'));
+    let added = {};
+    try{ added = await msgAddedTimes(); }catch(e){ console.warn('GitHub history unavailable; using first-seen times', e); }
+    const seen = store.get('msgSeen', {}), now = Date.now(), life = CFG.msgHours * 3600e3;
+    lines.forEach(l => { if(!(l in seen)) seen[l] = now; });
+    Object.keys(seen).forEach(l => { if(now - seen[l] > 30 * 864e5) delete seen[l]; });   // keep first-seen notes 30 days
+    store.set('msgSeen', seen);
+    return lines.filter(l => now - (added[l] || seen[l]) < life)
       .map(l => l.startsWith('!') ? {text: l.slice(1).trim(), urgent: true} : {text: l});
   }catch(e){ return []; }
 }

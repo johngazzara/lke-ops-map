@@ -1,6 +1,7 @@
 # Messages shown in the bottom ticker, mixed in between the USNI News headlines.
 # One message per line. Blank lines and lines starting with # are ignored.
 # Start a line with ! to show it in red (urgent).
+# Each message shows for 24 hours after you commit it, then disappears for good (you can delete old lines any time).
 # Edit this file on GitHub (pencil icon) and commit; the TV picks it up within about 15 minutes.
 
 # Example (remove the # to show it): Welcome to NAWCAD Lakehurst
