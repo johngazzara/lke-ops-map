@@ -212,6 +212,14 @@ const CFG = {
   // Facilities to highlight, drawn on top of everything in the base layer. Each is a line through its points.
   // Example: {name:'RALS', color:'#f472b6', width:6, pts:[[40.0300,-74.3500],[40.0350,-74.3400]]}
   sites: [],
+  // Labelled buildings and test sites. 672 is our building (the map centre). 355, EMALS and Steam Cats were
+  // placed from a marked-up screenshot; nudge the numbers if a label sits off its building.
+  places: [
+    {name:'672',        pos:[40.03200, -74.40106]},
+    {name:'355',        pos:[40.01969, -74.37325]},
+    {name:'EMALS',      pos:[40.01689, -74.38044]},
+    {name:'Steam Cats', pos:[40.01772, -74.37647]}
+  ],
   lakehurstWestLon: -74.465,                // fallback west edge if Pinehurst Road isn't in the map data
   pinehurstMaxLon: -74.40,                  // use only Pinehurst Road segments west of this (the base's west edge)
   // Parachute jump circle north of the tracks, for orientation. Position estimated from imagery.
@@ -293,7 +301,7 @@ Object.values(groups).forEach(g => g.addTo(map));
 // range rings in statute miles, matching the lightning stand-down distances
 [5,10,15].forEach(mi => {
   L.circle(CFG.center, {radius: mi*1609.34, color: mi===5?'#ef4444':mi===10?'#f59e0b':'#eab308', weight:1.5, dashArray:'6 6', fill:false, interactive:false}).addTo(groups.rings);
-  L.marker([CFG.center[0] + mi/69.0, CFG.center[1]], {interactive:false, icon:L.divIcon({className:'', html:`<span style="font:11px var(--mono);color:#94a3b8;text-shadow:0 0 3px #000">${mi} mi</span>`, iconSize:[40,14], iconAnchor:[20,7]})}).addTo(groups.rings);
+  L.marker([CFG.center[0] + mi/69.0, CFG.center[1]], {interactive:false, icon:L.divIcon({className:'', html:`<span style="font:600 12px var(--mono);color:#f8fafc;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000">${mi} mi</span>`, iconSize:[44,16], iconAnchor:[22,8]})}).addTo(groups.rings);
 });
 L.circleMarker(CFG.center, {radius:5, color:'#fff', weight:2, fillColor:'#0ea5e9', fillOpacity:1, interactive:false}).addTo(groups.rings);
 
@@ -690,12 +698,6 @@ async function loadBase(){
       if(lines.length && !labelled.lh){ labelled.lh = 1;
         baseLbl(L.latLngBounds(lines.flat()).getNorthEast(), 'NAES Lakehurst', BASE_COL.lakehurst).addTo(groups.base); }
     });
-    // EMALS and the steam catapults sit at the southwest end of the track group.
-    if(trackLines.length){
-      const sw = trackLines.map(ll => ll.reduce((a, p) => p[1] < a[1] ? p : a)).reduce((a, p) => p[0] < a[0] ? p : a);
-      L.marker([sw[0] - .0012, sw[1] - .0010], {pane:'base', interactive:false, icon:L.divIcon({className:'lbl-detail', iconSize:null, iconAnchor:[60,0],
-        html:'<span style="font:700 12px Inter,sans-serif;color:#f472b6;text-shadow:0 0 3px #000,0 0 3px #000;white-space:nowrap">EMALS · Steam Cats</span>'})}).addTo(groups.base);
-    }
     // Close the outline along Pinehurst Road between where the perimeter meets it.
     if(crossLats.length >= 2){
       const lo = Math.min(...crossLats), hi = Math.max(...crossLats);
@@ -703,6 +705,9 @@ async function loadBase(){
       L.polyline(seg, {pane:'base', color:BASE_COL.lakehurst, weight:3, opacity:.95, interactive:false}).addTo(groups.base);
     }
   }catch(e){ console.warn('OSM base data unavailable', e); }
+  CFG.places.forEach(pl => L.marker(pl.pos, {pane:'base', interactive:false, icon:L.divIcon({className:'lbl-detail', iconSize:null, iconAnchor:[5,5],
+    html:`<div style="display:flex;align-items:center;gap:5px;font:700 12px Inter,sans-serif;color:#f8fafc;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;white-space:nowrap">
+      <span style="width:10px;height:10px;border-radius:2px;background:#f472b6;border:1.5px solid #0a0e16;flex:none"></span>${esc(pl.name)}</div>`})}).addTo(groups.base));
   if(CFG.jumpCircle){
     L.circle(CFG.jumpCircle.center, {pane:'base', radius:CFG.jumpCircle.radiusM, color:'#a78bfa', weight:2.5, fill:false, interactive:false}).addTo(groups.base);
     baseLbl([CFG.jumpCircle.center[0] + CFG.jumpCircle.radiusM/111320 + .0012, CFG.jumpCircle.center[1] - .004], 'Jump Circle', '#a78bfa', true).addTo(groups.base);
