@@ -212,13 +212,13 @@ const CFG = {
   // Facilities to highlight, drawn on top of everything in the base layer. Each is a line through its points.
   // Example: {name:'RALS', color:'#f472b6', width:6, pts:[[40.0300,-74.3500],[40.0350,-74.3400]]}
   sites: [],
-  // Labelled buildings and test sites. 672 is our building (the map centre). The others were placed from
-  // pinned satellite imagery, aligned to the mapped test tracks (about ±40 m).
+  // Labelled buildings and test sites. 672 is our building (the map centre). The others are snapped to
+  // OpenStreetMap building outlines where one matches the pinned imagery.
   places: [
     {name:'672',        pos:[40.03200, -74.40106]},
-    {name:'355',        pos:[40.01792, -74.37274]},
-    {name:'EMALS',      pos:[40.01580, -74.38032]},
-    {name:'Steam Cats', pos:[40.01668, -74.37833]}
+    {name:'355',        pos:[40.01926, -74.37342]},   // OSM building 993722047
+    {name:'EMALS',      pos:[40.01690, -74.38035]},   // OSM building 993722048
+    {name:'Steam Cats', pos:[40.01790, -74.37868]}    // no mapped building; corrected from the pinned imagery
   ],
   lakehurstWestLon: -74.465,                // fallback west edge if Pinehurst Road isn't in the map data
   pinehurstMaxLon: -74.40,                  // use only Pinehurst Road segments west of this (the base's west edge)
@@ -616,7 +616,7 @@ async function cachedJSON(key, url, opt, older){
   catch(e){ const o = hit || (older && store.get('geo.' + older, null)); if(o) return o.d; throw e; }   // keep the last good copy
 }
 const baseLbl = (ll, txt, col, detail) => L.marker(ll, {pane:'base', interactive:false, icon:L.divIcon({className: detail ? 'lbl-detail' : '',
-  html:`<span style="font:700 12px Inter,sans-serif;color:${col};text-shadow:0 0 3px #000,0 0 3px #000;white-space:nowrap">${esc(txt)}</span>`, iconSize:null, iconAnchor:[0,0]})});
+  html:`<span style="font:700 12px Inter,sans-serif;color:#f8fafc;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;white-space:nowrap">${esc(txt)}</span>`, iconSize:null, iconAnchor:[0,0]})});
 function classify(name){ const n = (name||'').toLowerCase();
   if(/joint base/.test(n)) return 'jb';
   if(/lakehurst|maxfield|naval air/.test(n)) return 'lakehurst';
@@ -648,7 +648,7 @@ async function loadBase(){
     });
     // Control towers: the one at RALS, and KNEL's by the main runways.
     const towerIcon = (txt, col) => L.divIcon({className:'lbl-detail', iconSize:null, iconAnchor:[7,7],
-      html:`<div style="display:flex;align-items:center;gap:5px;font:700 12px Inter,sans-serif;color:${col};text-shadow:0 0 3px #000,0 0 3px #000;white-space:nowrap">
+      html:`<div style="display:flex;align-items:center;gap:5px;font:700 12px Inter,sans-serif;color:#f8fafc;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;white-space:nowrap">
         <svg width="14" height="14" viewBox="0 0 14 14"><path d="M5 13 6 5H4V2h6v3H8l1 8Z" fill="${col}" stroke="#0a0e16"/></svg>${txt}</div>`});
     L.marker(CFG.ralsTower, {pane:'base', interactive:false, icon:towerIcon('RALS Tower', '#22d3ee')}).addTo(groups.base);
     (j.elements || []).filter(el => el.type === 'node' && el.tags && (el.tags.aeroway === 'control_tower' || el.tags['tower:type'] === 'aircraft_control'))
@@ -675,6 +675,10 @@ async function loadBase(){
     const crossLats = [], trackLines = [];
     (j.elements || []).forEach(el => {
       const t = el.tags || {};
+      if(t._bld && el.geometry){
+        L.polygon(el.geometry.map(p => [p.lat, p.lon]), {pane:'base', color:'#f8fafc', weight:1.5, fillColor:'#f8fafc', fillOpacity:.25, interactive:false}).addTo(groups.base);
+        return;
+      }
       if(t.highway || t._jump) return;
       if(t.railway && el.geometry){                                   // test tracks next to the building
         const ll = el.geometry.map(p => [p.lat, p.lon]);
@@ -725,7 +729,8 @@ async function loadBase(){
       <span style="width:10px;height:10px;border-radius:2px;background:#f472b6;border:1.5px solid #0a0e16;flex:none"></span>${esc(pl.name)}</div>`})}).addTo(groups.base));
   if(CFG.jumpCircle){
     L.circle(CFG.jumpCircle.center, {pane:'base', radius:CFG.jumpCircle.radiusM, color:'#a78bfa', weight:2.5, fill:false, interactive:false}).addTo(groups.base);
-    baseLbl([CFG.jumpCircle.center[0] + CFG.jumpCircle.radiusM/111320 + .0012, CFG.jumpCircle.center[1] - .004], 'Jump Circle', '#a78bfa', true).addTo(groups.base);
+    L.marker(CFG.jumpCircle.center, {pane:'base', interactive:false, icon:L.divIcon({className:'lbl-detail', iconSize:null,
+      html:'<span style="position:absolute;transform:translate(-50%,-50%);font:700 12px Inter,sans-serif;color:#f8fafc;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;white-space:nowrap">Jump Circle</span>'})}).addTo(groups.base);
   }
   // 2. Facilities you listed in CFG.sites (RALS, test tracks…)
   CFG.sites.forEach(f => {
