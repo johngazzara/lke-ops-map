@@ -41,6 +41,11 @@ for wid, (refs, t) in ways.items():
           and abs(sum(p['lon'] for p in g) / len(g) + 74.3712) < 0.0047)
     if jc:
         t = dict(t, _jump='1')
+    # Buildings at the SE end of RALS (EMALS, steam catapults, 355) so labels can snap onto them.
+    if 'building' in t and len(g) > 2:
+        cy, cx = sum(p['lat'] for p in g) / len(g), sum(p['lon'] for p in g) / len(g)
+        if math.hypot((cy - 40.0170) * 111.0, (cx + 74.3770) * 85.0) < 0.9:
+            t = dict(t, _bld='1'); keep = True
     if keep or jc:
         out.append({'type': 'way', 'id': int(wid), 'tags': t, 'geometry': g})
     elif is_tower(t):
