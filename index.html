@@ -207,25 +207,42 @@ details.rawd summary::-webkit-details-marker{display:none}
 .empty{color:var(--dim);font-size:13px;padding:6px 2px}
 .notam{font:12px var(--mono);color:var(--rawInk);padding:8px 0;border-bottom:1px solid var(--line)}
 .notam b{color:var(--ink)}
+/* Compact panel: everything fits on one screen; the aircraft list takes whatever height is left. */
+#side{padding:10px;gap:10px;overflow:hidden}
+.sec h2{margin:0 0 5px}
+.card{padding:9px 11px}
+.big .id{font-size:22px}
+.wxTop{grid-template-columns:100px minmax(0,1fr);gap:10px;margin-top:4px}
+.dial{width:100px;height:100px}
+.dialTxt{font-size:13px;margin-top:0}
+.gauges{gap:6px}
+.xw{margin-top:6px;padding:5px 8px;gap:4px 10px}
+.taf div{height:30px}.taf svg{width:9px;height:9px}.taf b{font-size:8px}
+.tafKey{display:none}
+details.rawd{margin-top:4px}
+.ltgRow{display:flex;gap:14px;align-items:baseline;flex-wrap:wrap;font-size:11px;color:var(--dim)}
+.ltgRow b{font:700 18px var(--mono);color:var(--ink);margin-right:3px}
+.ltgRow .near{margin-left:auto;font-size:12px;color:var(--ink)}
+#trafficSec{flex:1;min-height:0;display:flex;flex-direction:column}
+#acList{flex:1;min-height:0;overflow:hidden}
+.row{padding:5px 2px;gap:8px}
+.row small{display:inline;margin-left:6px}
+.alert{padding:6px 9px;margin-bottom:4px}
 </style>
   <section class="sec">
-    <h2><span>Lightning · around Lakehurst</span><span id="ltgFeed"></span></h2>
+    <h2><span>Lightning · last 15 min</span><span id="ltgFeed"></span></h2>
     <div class="card">
-      <div class="ltgGrid">
-        <div><b id="l5">0</b><small>≤ 5 mi</small></div>
-        <div><b id="l15">0</b><small>≤ 10 mi</small></div>
-        <div><b id="l30">0</b><small>≤ 15 mi</small></div>
-      </div>
-      <div class="ltgNear" id="ltgNear">No strikes in the last 15 min.</div>
+      <div class="ltgRow"><span><b id="l5">0</b>≤ 5 mi</span><span><b id="l15">0</b>≤ 10 mi</span><span><b id="l30">0</b>≤ 15 mi</span>
+        <span class="near" id="ltgNear"></span></div>
     </div>
   </section>
 
-  <section class="sec">
+  <section class="sec" id="alertSec" hidden>
     <h2><span>NWS alerts</span><span id="alCount"></span></h2>
     <div id="alerts"><div class="empty">Checking…</div></div>
   </section>
 
-  <section class="sec">
+  <section class="sec" id="trafficSec">
     <h2><span>Traffic · nearest first</span><span id="acCount"></span></h2>
     <div id="acDiag" style="font-size:11px;color:var(--dim);margin:-4px 0 6px"></div>
     <div class="list" id="acList"><div class="empty">Waiting for ADS-B…</div></div>
@@ -425,6 +442,8 @@ function applyLayers(){
   });
   if(!state.traffic && map.hasLayer(groups.trails)) map.removeLayer(groups.trails);
   $('map').classList.toggle('hide-lbl', !state.labels);
+  if(state.labels && !map.hasLayer(groups.stations)) groups.stations.addTo(map);              // Labels off also hides the weather stations
+  if(!state.labels && map.hasLayer(groups.stations)) map.removeLayer(groups.stations);
   const bKey = state.basemap + (state.labels ? '+l' : '');          // Labels off also drops town names from the map tiles
   if(baseNow !== bKey){ baseNow = bKey; setBase(state.basemap, state.labels); }
   document.querySelectorAll('#basemap button').forEach(b => b.setAttribute('aria-pressed', b.dataset.b === state.basemap));
@@ -718,7 +737,7 @@ async function loadTraffic(){
       const j = await getJSON(f.url(la.toFixed(4), lo.toFixed(4), r), {}, 6000);
       const list = (j.ac || j.aircraft || []).map(a => Object.assign(a, {_d: distNm(la,lo,a.lat,a.lon), _b: bearing(la,lo,a.lat,a.lon)}));
       feedIx = i; acFails = 0; health.ac = Date.now(); pill('p-ac','ok', `Traffic ${list.length}`);
-      $('acDiag').textContent = 'Source: ' + f.name; drawTraffic(list); return;
+      $('acDiag').textContent = ''; drawTraffic(list); return;
     }catch(e){ errs.push(f.name + ': ' + e.message); }
   }
   acFails++; pill('p-ac','bad','Traffic');
@@ -761,7 +780,7 @@ function updateLtg(){
   const c = r => strikes.filter(s => s.mi <= r).length;
   $('l5').textContent = c(5); $('l15').textContent = c(10); $('l30').textContent = c(15);
   const near = strikes.reduce((a,s) => !a || s.mi < a.mi ? s : a, null), last = strikes.reduce((a,s) => !a || s.t > a.t ? s : a, null);
-  $('ltgNear').textContent = near ? `Closest ${near.mi.toFixed(1)} mi ${compass(bearing(CFG.center[0],CFG.center[1],near.lat,near.lon))} · latest ${ago(now - last.t)}` : 'No strikes in the last 15 min.';
+  $('ltgNear').textContent = near ? `Closest ${near.mi.toFixed(1)} mi ${compass(bearing(CFG.center[0],CFG.center[1],near.lat,near.lon))} · latest ${ago(now - last.t)}` : '5 min.';
   const b = $('ltgBanner'), in5 = strikes.filter(s => s.mi <= 5), in15 = strikes.filter(s => s.mi <= 15);
   if(in5.length){ b.style.display = 'block'; b.className = 'hud red'; b.textContent = `⚡ Lightning within 5 mi · ${ago(now - Math.max(...in5.map(s => s.t)))}`; }
   else if(in15.length){ b.style.display = 'block'; b.className = 'hud'; b.textContent = `⚡ Lightning within 15 mi · ${ago(now - Math.max(...in15.map(s => s.t)))}`; }
@@ -983,8 +1002,9 @@ async function loadAlerts(){
     $('alCount').textContent = f.length ? f.length + ' active' : '';
     $('alerts').innerHTML = f.length ? f.map(x => { const p = x.properties;
       return `<div class="alert"><b>${esc(p.event)}</b><small>until ${esc(p.ends||p.expires ? new Date(p.ends||p.expires).toLocaleString([], {weekday:'short',hour:'2-digit',minute:'2-digit'}) : '—')}</small></div>`; }).join('')
-      : '<div class="empty">No active watches, warnings or advisories for Lakehurst.</div>';
-  }catch(e){ $('alerts').innerHTML = '<div class="empty">NWS alerts unavailable.</div>'; }
+      : '';
+    $('alertSec').hidden = !f.length;
+  }catch(e){ $('alertSec').hidden = true; }
 }
 loadAlerts(); setInterval(loadAlerts, CFG.alertPollMs);
 
