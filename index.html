@@ -227,7 +227,7 @@ const CFG = {
   // OpenStreetMap names to label, and the text shown. Building 562 isn't mapped yet: add it to places below.
   osmLabels: {'Hangar Number 1':'Hangar 1', 'Hangar Number 2':'Hangar 2', 'Hangar Number 3':'Hangar 3', 'Hangar Number 4':'Hangar 4',
               'Hangar 5':'Hangar 5', 'Hangar 6':'Hangar 6', '333 Eatery':'333 Eatery', 'Building 596':'596', 'Building 678':'678',
-              'Hindenburg Disaster Memorial':'Hindenburg Memorial'},
+              'Hindenburg Disaster Memorial':'blimp'},   // 'blimp' = drawn as an airship glyph
   osmLabelPos: {'Hangar Number 4':'above'},
   // OpenStreetMap rail ways -> track names (Track 1 is the short northern one; numbered north to south).
   trackNames: {500990880:'JCTS1', 500990881:'JCTS2', 500990882:'JCTS3', 500990879:'JCTS4', 500990878:'JCTS5'},  // hangars are labelled inside their box unless listed here
@@ -705,6 +705,14 @@ async function loadBase(){
           L.polygon(ll, {pane:'base', color:'#f8fafc', weight:1.5, fillColor:'#f8fafc', fillOpacity:.25, interactive:false}).addTo(groups.base); }
         else at = [el.lat, el.lon];
         const pos = CFG.osmLabelPos[t.name] || (/^hangar/i.test(t.name) ? 'in' : null);
+        if(txt === 'blimp'){                                             // Hindenburg memorial: airship glyph instead of text
+          posLbl(at, `<svg width="34" height="16" viewBox="0 0 34 16" style="display:block;filter:drop-shadow(0 0 2px #000)">
+            <ellipse cx="15" cy="7" rx="13" ry="5.5" fill="#e2e8f0" stroke="#0a0e16" stroke-width="1"/>
+            <path d="M26 7 32 2.5V11.5Z" fill="#e2e8f0" stroke="#0a0e16" stroke-width="1"/>
+            <path d="M5 7h20M15 1.6v10.8" stroke="#94a3b8" stroke-width=".8"/>
+            <rect x="11" y="12" width="6" height="2.6" rx="1" fill="#e2e8f0" stroke="#0a0e16" stroke-width=".8"/></svg>`, 'lbl-detail lbl-bld', 'in').addTo(groups.base);
+          return;
+        }
         if(pos === 'above' && b) posLbl([b.getNorth(), at.lng], esc(txt), 'lbl-detail lbl-bld', 'above').addTo(groups.base);
         else if(pos) posLbl(at, esc(txt), 'lbl-detail lbl-bld', pos).addTo(groups.base);
         else { const m = baseLbl(at, txt, '#f8fafc', true); m.options.icon.options.className += ' lbl-bld'; m.addTo(groups.base); }
