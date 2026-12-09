@@ -613,8 +613,8 @@ async function loadBase(){
   try{
     const ql = `[out:json][timeout:25];(wr["landuse"="military"](${BBOX});wr["military"](${BBOX});way["aeroway"="runway"](${BBOX});way["railway"](around:3000,${CFG.center[0]},${CFG.center[1]});way["highway"]["name"~"Pinehurst",i](39.95,-74.52,40.10,-74.30););out geom;`;
     const j = CFG.worker
-      ? await cachedJSON('osm5', `${CFG.worker}/osm`)
-      : await cachedJSON('osm5', 'https://overpass-api.de/api/interpreter', {method:'POST', body:'data=' + encodeURIComponent(ql), headers:{'Content-Type':'application/x-www-form-urlencoded'}});
+      ? await cachedJSON('osm4', `${CFG.worker}/osm`)
+      : await cachedJSON('osm4', 'https://overpass-api.de/api/interpreter', {method:'POST', body:'data=' + encodeURIComponent(ql), headers:{'Content-Type':'application/x-www-form-urlencoded'}});
     const labelled = {}, [cy, cx] = CFG.center;
     const near = ll => Math.min(...ll.map(p => distNm(cy, cx, p[0], p[1])));
     const runways = (j.elements || []).filter(el => el.tags && el.tags.aeroway === 'runway' && el.geometry)
@@ -680,7 +680,7 @@ async function loadBase(){
     }
   }catch(e){ console.warn('OSM base data unavailable', e); }
   if(CFG.jumpCircle){
-    L.circle(CFG.jumpCircle.center, {pane:'base', radius:CFG.jumpCircle.radiusM, color:'#a78bfa', weight:2.5, dashArray:'5 4', fill:false, interactive:false}).addTo(groups.base);
+    L.circle(CFG.jumpCircle.center, {pane:'base', radius:CFG.jumpCircle.radiusM, color:'#a78bfa', weight:2.5, fill:false, interactive:false}).addTo(groups.base);
     baseLbl([CFG.jumpCircle.center[0] + CFG.jumpCircle.radiusM/111320 + .0012, CFG.jumpCircle.center[1] - .004], 'Jump circle', '#a78bfa').addTo(groups.base);
   }
   // 2. Facilities you listed in CFG.sites (RALS, test tracks…)
