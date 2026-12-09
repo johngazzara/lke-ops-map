@@ -212,6 +212,7 @@ const CFG = {
   // Example: {name:'RALS', color:'#f472b6', width:6, pts:[[40.0300,-74.3500],[40.0350,-74.3400]]}
   sites: [],
   lakehurstWestLon: -74.465,                // fallback west edge if Pinehurst Road isn't in the map data
+  pinehurstMaxLon: -74.40,                  // use only Pinehurst Road segments west of this (the base's west edge)
   // Parachute jump circle north of the tracks, for orientation. Position estimated from imagery.
   jumpCircle: {center: [40.0357, -74.3710], radiusM: 480},
   stations: ['KNEL','KWRI','KMJX','KBLM','KACY','KTTN'],
@@ -629,7 +630,9 @@ async function loadBase(){
     const field = runways.filter(r => r !== rals);                   // the main airfield: one label, not one per runway
     if(field.length) baseLbl(L.latLngBounds(field.flatMap(r => r.ll)).getNorthEast(), 'KNEL', '#f8fafc').addTo(groups.base);
     // West edge of the base = Pinehurst Road. Build a "road longitude at this latitude" lookup.
-    const roadPts = (j.elements || []).filter(el => el.tags && el.tags.highway && /pinehurst/i.test(el.tags.name || '') && el.geometry)
+    // Only the Pinehurst Road on the base's west side (another street named Pinehurst is in Lakehurst town).
+    const roadPts = (j.elements || []).filter(el => el.tags && el.tags.highway && /pinehurst/i.test(el.tags.name || '') && el.geometry
+        && el.geometry.reduce((s, p) => s + p.lon, 0) / el.geometry.length < CFG.pinehurstMaxLon)
       .flatMap(el => el.geometry.map(p => [p.lat, p.lon])).sort((a, b) => a[0] - b[0]);
     const westAt = lat => {
       if(roadPts.length < 2) return CFG.lakehurstWestLon;
