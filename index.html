@@ -71,6 +71,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .ac-lbl{position:absolute;left:18px;top:50%;transform:translateY(-50%);font:700 12px Inter,system-ui,sans-serif;letter-spacing:.2px;white-space:nowrap;color:#fff;text-shadow:0 0 2px #000,0 0 2px #000,0 1px 2px #000;pointer-events:none;-webkit-font-smoothing:antialiased}
 .ac-lbl small{display:block;font-weight:400;color:#b6c2d2}
 .hide-lbl .ac-lbl{display:none}
+.hide-lbl .leaflet-base-pane .leaflet-marker-icon{display:none}
 .stn{display:flex;align-items:center;gap:5px;white-space:nowrap;font:600 11px var(--mono);text-shadow:0 0 3px #000,0 0 3px #000}
 .stn b{width:14px;height:14px;border-radius:50%;border:2px solid #0a0e16;box-shadow:0 0 0 1px #fff8;flex:none}
 .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#121926;color:var(--ink);border:1px solid var(--line)}
@@ -140,10 +141,29 @@ button{font:inherit;color:inherit;cursor:pointer}
 .stnTabs button{border:1px solid var(--line);background:#121926;border-radius:8px;padding:5px 8px;font:600 12px var(--mono);display:flex;gap:6px;align-items:center;min-height:32px}
 .stnTabs button i{width:9px;height:9px;border-radius:50%}
 .stnTabs button[aria-pressed=true]{border-color:#3b82f6;background:#1e3a5f}
+.wxTop{display:grid;grid-template-columns:132px minmax(0,1fr);gap:12px;align-items:center;margin-top:8px}
+.dial{width:132px;height:132px;display:block}
+.dialTxt{text-align:center;font:700 15px var(--mono);margin-top:2px;white-space:nowrap}
+.gauges{display:flex;flex-direction:column;gap:9px}
+.g .lbl{display:flex;justify-content:space-between;font-size:11px;color:var(--dim)}
+.g .lbl b{font:700 13px var(--mono);color:var(--ink)}
+.g .bar{height:7px;border-radius:4px;background:#0a0e16;overflow:hidden;margin-top:3px}
+.g .bar i{display:block;height:100%;border-radius:4px}
+.xw{margin-top:10px;padding:7px 10px;border-radius:8px;background:#0d121c;font-size:12px;color:var(--dim);display:flex;gap:12px;flex-wrap:wrap}
+.xw b{font:700 13px var(--mono);color:var(--ink)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.chip{font:600 12px Inter;padding:3px 8px;border-radius:99px;background:#1e293b;color:#e2e8f0}
+.chip.bad{background:#7f1d1d;color:#fecaca}
+details.rawd{margin-top:8px}details.rawd summary{cursor:pointer;font-size:11px;color:var(--dim);list-style:none}
+details.rawd summary::-webkit-details-marker{display:none}
 .taf{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:2px;margin-top:6px}
-.taf div{height:30px;border-radius:3px;position:relative}
-.taf div.t::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(45deg,transparent 0 3px,rgba(0,0,0,.45) 3px 6px);border-radius:3px}
-.tafAx{display:flex;justify-content:space-between;font:11px var(--mono);color:var(--dim);margin-top:3px}
+.taf div{height:44px;border-radius:3px;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}
+.taf div.t::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(45deg,transparent 0 3px,rgba(0,0,0,.4) 3px 6px);border-radius:3px;pointer-events:none}
+.taf svg{width:11px;height:11px;display:block}
+.taf b{font:700 9px var(--mono);color:#0a0e16;line-height:1}
+.tafAx{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));font:11px var(--mono);color:var(--dim);margin-top:3px}
+.tafKey{display:flex;gap:10px;flex-wrap:wrap;font-size:11px;color:var(--dim);margin-top:6px}
+.tafKey i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;vertical-align:-1px}
 </style>
 <aside id="side">
   <section class="sec">
@@ -154,7 +174,8 @@ button{font:inherit;color:inherit;cursor:pointer}
       <h2 style="margin:0"><span>TAF · next 24 h</span><span id="tafStn"></span></h2>
       <div class="taf" id="tafStrip"></div>
       <div class="tafAx" id="tafAx"></div>
-      <div class="raw" id="tafRaw" style="margin-top:8px;max-height:110px;overflow:auto"></div>
+      <div class="tafKey"><span><i style="background:#22c55e"></i>VFR</span><span><i style="background:#3b82f6"></i>MVFR</span><span><i style="background:#ef4444"></i>IFR</span><span><i style="background:#d946ef"></i>LIFR</span><span><i style="background:repeating-linear-gradient(45deg,#64748b 0 2px,#0a0e16 2px 4px)"></i>TEMPO</span></div>
+      <details class="rawd"><summary>Raw TAF ▸</summary><div class="raw" id="tafRaw" style="margin-top:6px;max-height:110px;overflow:auto"></div></details>
     </div>
   </section>
 
@@ -253,6 +274,8 @@ const CFG = {
   // Parachute jump circle north of the tracks, for orientation. Position estimated from imagery.
   jumpCircle: {center: [40.03653, -74.37089], radiusM: 610},   // from the mapped clearing (heath area)
   ralsTower: [40.02347, -74.39376],
+  ralsHeading: 111,                         // RALS true heading toward the SE end (mapped centreline: 111° / 291°)
+  magVar: 12.6,                             // magnetic variation (°W) at Lakehurst; runway numbers are magnetic
   ralsSE: [40.01647, -74.37534],            // the mapped RALS line stops ~1 km short; extend it to the pavement end
   stations: ['KNEL','KWRI','KMJX','KBLM','KACY','KTTN'],
   primary: 'KWRI',
@@ -438,20 +461,72 @@ function renderStnTabs(){
 }
 $('stnTabs').addEventListener('click', e => { const b = e.target.closest('button'); if(b) selectStn(b.dataset.s); });
 function selectStn(id){ sel = id; store.set('stn', id); renderStnTabs(); renderStnCard(); renderTaf(); }
+const WX_WORDS = {TS:'Thunder', RA:'Rain', SN:'Snow', DZ:'Drizzle', FG:'Fog', BR:'Mist', HZ:'Haze', SH:'Showers', FZ:'Freezing', GR:'Hail', GS:'Hail', PL:'Ice pellets', UP:'Precip', SQ:'Squall', FU:'Smoke', VC:'Nearby'};
+function wxChips(str){
+  return (str || '').split(/\s+/).filter(Boolean).map(tok => {
+    const sign = tok[0] === '-' ? 'Light ' : tok[0] === '+' ? 'Heavy ' : '';
+    const words = (tok.replace(/^[-+]/, '').match(/.{2}/g) || []).map(c => WX_WORDS[c] || c).join(' ');
+    return `<span class="chip ${/TS|FZ|GR|\+|FG|SQ/.test(tok) ? 'bad' : ''}">${esc(sign + words)}</span>`;
+  }).join('');
+}
+const gauge = (label, val, frac, col) => `<div class="g"><div class="lbl"><span>${label}</span><b>${esc(val)}</b></div>
+  <div class="bar"><i style="width:${Math.max(3, Math.min(100, frac*100)).toFixed(0)}%;background:${col}"></i></div></div>`;
+const catCol = (vis, ceil) => CAT_COL[category(vis, ceil)];
+const rwyNum = trueHdg => { const n = Math.round((((trueHdg + CFG.magVar) % 360) + 360) % 360 / 10); return String(n === 0 ? 36 : n).padStart(2, '0'); };
+// Wind dial: compass with the RALS runway drawn to scale, wind arrow blowing toward the centre.
+function windDial(m){
+  const W = 132, c = W/2, R = 56, rh = CFG.ralsHeading;
+  const pt = (deg, r) => [c + r*Math.sin(deg*Math.PI/180), c - r*Math.cos(deg*Math.PI/180)];
+  let g = `<circle cx="${c}" cy="${c}" r="${R}" fill="#0a0e16" stroke="#334155"/>`;
+  for(let d = 0; d < 360; d += 30){ const [x1,y1] = pt(d, R-5), [x2,y2] = pt(d, R); g += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#475569" stroke-width="${d % 90 ? 1 : 2}"/>`; }
+  [['N',0],['E',90],['S',180],['W',270]].forEach(([t,d]) => { const [x,y] = pt(d, R-13); g += `<text x="${x}" y="${y+4}" text-anchor="middle" font-size="10" fill="#64748b" font-family="Inter">${t}</text>`; });
+  // runway
+  g += `<g transform="rotate(${rh} ${c} ${c})"><rect x="${c-4}" y="${c-34}" width="8" height="68" rx="2" fill="#22d3ee" opacity=".55"/>
+        <text x="${c}" y="${c-37}" text-anchor="middle" font-size="9" fill="#67e8f9" font-family="JetBrains Mono" transform="rotate(${-rh} ${c} ${c-40})">${rwyNum(rh+180)}</text>
+        <text x="${c}" y="${c+45}" text-anchor="middle" font-size="9" fill="#67e8f9" font-family="JetBrains Mono" transform="rotate(${-rh} ${c} ${c+42})">${rwyNum(rh)}</text></g>`;
+  if(m.wspd > 0 && typeof m.wdir === 'number'){
+    const sp = Math.max(m.wspd, m.wgst || 0), col = sp >= 25 ? '#ef4444' : sp >= 15 ? '#f59e0b' : '#22c55e';
+    const [x1,y1] = pt(m.wdir, R+2), [x2,y2] = pt(m.wdir, 14), wid = 2 + Math.min(4, m.wspd/6);
+    g += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="${wid}" stroke-linecap="round"/>`;
+    g += `<g transform="rotate(${m.wdir+180} ${x2} ${y2})"><path d="M${x2} ${y2+2} l-6 -10 h12 Z" fill="${col}"/></g>`;
+  } else if(m.wdir === 'VRB' && m.wspd > 0) g += `<circle cx="${c}" cy="${c}" r="20" fill="none" stroke="#f59e0b" stroke-width="2" stroke-dasharray="4 3"/>`;
+  return `<svg class="dial" viewBox="0 0 ${W} ${W}">${g}</svg>`;
+}
+// Headwind / crosswind on RALS, using whichever runway end faces into the wind.
+function ralsWind(m){
+  if(!(m.wspd > 0) || typeof m.wdir !== 'number') return '';
+  const ends = [CFG.ralsHeading, (CFG.ralsHeading + 180) % 360];
+  const best = ends.reduce((a, h) => Math.abs(((m.wdir - h + 540) % 360) - 180) < Math.abs(((m.wdir - a + 540) % 360) - 180) ? h : a);
+  const diff = (m.wdir - best) * Math.PI / 180, comp = sp => [Math.round(sp * Math.cos(diff)), Math.round(sp * Math.sin(diff))];
+  const [hw, xw] = comp(m.wspd), g = m.wgst ? comp(m.wgst) : null;
+  return `<div class="xw"><span>RALS ${rwyNum(best)}</span>
+    <span>Headwind <b>${hw}${g ? '–' + g[0] : ''} kt</b></span>
+    <span>Crosswind <b>${Math.abs(xw)}${g ? '–' + Math.abs(g[1]) : ''} kt</b> ${xw ? (xw > 0 ? 'from R' : 'from L') : ''}</span></div>`;
+}
 function renderStnCard(){
   const m = metars[sel];
   if(!m){ $('stnCard').innerHTML = `<div class="big"><span class="id">${esc(sel)}</span></div><div class="empty">No current METAR from this station.</div>`; return; }
-  const ceil = m._ceil, vis = visNum(m.visib);
+  const ceil = m._ceil, vis = visNum(m.visib), v = vis == null ? 10 : vis;
   const altIn = m.altim ? (m.altim > 100 ? (m.altim*0.02953).toFixed(2) : Number(m.altim).toFixed(2)) : '--';
-  const cells = [
-    ['Wind', windTxt(m)], ['Visibility', vis==null?'--':(vis>=10?'10+':vis)+' sm'], ['Ceiling', ceil==null?'None':ceil.toLocaleString()+' ft'],
-    ['Temp / dew', m.temp==null?'--':`${Math.round(m.temp)}° / ${Math.round(m.dewp)}° C`], ['Altimeter', altIn+' in'], ['Weather', m.wxString || '—']
-  ];
+  const f = c => c == null ? '--' : Math.round(c*9/5 + 32) + '°F';
+  const spread = m.temp != null && m.dewp != null ? m.temp - m.dewp : null;
+  const spreadCol = spread == null ? '#475569' : spread <= 2 ? '#ef4444' : spread <= 4 ? '#f59e0b' : '#22c55e';
+  const wind = m.wspd == null ? '--' : m.wspd === 0 ? 'Calm' : `${m.wdir === 'VRB' ? 'VRB' : String(m.wdir).padStart(3,'0') + '°'} ${m.wspd}${m.wgst ? 'G' + m.wgst : ''} kt`;
   $('stnCard').innerHTML = `<div class="big"><span class="id">${esc(sel)}</span>
     <span class="cat" style="background:${CAT_COL[m._cat]}">${m._cat}</span>
     <span class="age">${esc(m.obsTime ? ago(Date.now() - m.obsTime*1000) : '')}</span></div>
-    <div class="grid">${cells.map(([k,v]) => `<div><small>${k}</small><span>${esc(v)}</span></div>`).join('')}</div>
-    <div class="raw">${esc(m.rawOb)}</div>`;
+    <div class="wxTop">
+      <div>${windDial(m)}<div class="dialTxt">${esc(wind)}</div></div>
+      <div class="gauges">
+        ${gauge('Visibility', vis == null ? '--' : (vis >= 10 ? '10+' : vis) + ' sm', v/10, catCol(v, null))}
+        ${gauge('Ceiling', ceil == null ? 'None' : ceil.toLocaleString() + ' ft', ceil == null ? 1 : ceil/5000, catCol(10, ceil))}
+        ${gauge('Temp − dew spread', spread == null ? '--' : spread.toFixed(0) + '°C' + (spread <= 2 ? ' fog risk' : ''), spread == null ? 0 : spread/10, spreadCol)}
+        <div class="g"><div class="lbl"><span>Temp ${esc(f(m.temp))}</span><span>Alt <b>${esc(altIn)}</b></span></div></div>
+      </div>
+    </div>
+    ${ralsWind(m)}
+    ${m.wxString ? `<div class="chips">${wxChips(m.wxString)}</div>` : ''}
+    <details class="rawd"><summary>Raw METAR ▸</summary><div class="raw" style="margin-top:6px">${esc(m.rawOb)}</div></details>`;
 }
 function tafCatAt(fcsts, t, temp){
   let base = null, tmp = null;
@@ -459,7 +534,7 @@ function tafCatAt(fcsts, t, temp){
     const isT = f.fcstChange === 'TEMPO' || f.fcstChange === 'PROB';
     if(isT) tmp = f; else base = Object.assign({}, base||{}, Object.fromEntries(Object.entries(f).filter(([,v]) => v != null && !(Array.isArray(v) && !v.length)))); });
   const cat = f => f ? category(visNum(f.visib), ceilingOf(f.clouds)) : null;
-  return {base: cat(base), tempo: cat(tmp)};
+  return {base: cat(base), tempo: cat(tmp), wdir: base && base.wdir, wspd: base && base.wspd, wgst: base && base.wgst};
 }
 function renderTaf(){
   const t = tafs[sel];
@@ -468,13 +543,16 @@ function renderTaf(){
   const start = Math.floor(Date.now()/3600e3)*3600e3, order = ['VFR','MVFR','IFR','LIFR'];
   let cells = '';
   for(let h=0; h<24; h++){
-    const {base, tempo} = tafCatAt(t.fcsts||[], start + h*3600e3 + 1, true);
+    const x = tafCatAt(t.fcsts||[], start + h*3600e3 + 1, true), base = x.base, tempo = x.tempo;
     const worse = tempo && order.indexOf(tempo) > order.indexOf(base) ? tempo : null;
     const c = base ? CAT_COL[base] : '#1f2937';
-    cells += `<div class="${worse?'t':''}" style="background:${worse ? CAT_COL[worse] : c}" title="${new Date(start+h*3600e3).toISOString().slice(11,13)}Z ${base||'n/a'}${worse?' (TEMPO/PROB '+worse+')':''}"></div>`;
+    const arrow = typeof x.wdir === 'number' && x.wspd > 0
+      ? `<svg viewBox="-6 -6 12 12" style="transform:rotate(${x.wdir + 180}deg)"><path d="M0-5 4 3 0 1-4 3Z" fill="#0a0e16"/></svg>` : '<svg viewBox="-6 -6 12 12"></svg>';
+    const sp = x.wspd == null ? '' : (x.wspd === 0 ? '0' : x.wspd) + (x.wgst ? 'G' : '');
+    cells += `<div class="${worse?'t':''}" style="background:${worse ? CAT_COL[worse] : c}" title="${new Date(start+h*3600e3).toLocaleTimeString([], {hour:'numeric'})} ${base||'n/a'}${worse?' (TEMPO/PROB '+worse+')':''}${x.wspd != null ? ' · wind ' + (x.wdir ?? '') + '° ' + x.wspd + (x.wgst ? 'G' + x.wgst : '') + ' kt' : ''}">${arrow}<b>${sp}</b></div>`;
   }
   $('tafStrip').innerHTML = cells;
-  $('tafAx').innerHTML = [0,6,12,18,23].map(h => `<span>${new Date(start+h*3600e3).toISOString().slice(11,13)}Z</span>`).join('');
+  $('tafAx').innerHTML = [0,3,6,9,12,15,18,21].map(h => `<span>${new Date(start+h*3600e3).toLocaleTimeString([], {hour:'numeric'}).replace(' ', '').toLowerCase()}</span>`).join('');
   $('tafRaw').textContent = t.rawTAF || '';
 }
 async function loadWx(){
