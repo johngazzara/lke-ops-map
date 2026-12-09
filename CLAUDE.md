@@ -1,0 +1,42 @@
+# LKE Ops Map
+
+Always-on (24/7 TV) map for NAES Lakehurst: radar, live aircraft, lightning, station weather, NWS alerts,
+and highlighted base features. Replaces the org's older iframe dashboard (nawcadlkepmt/LKEWeather).
+
+Live: https://johngazzara.github.io/lke-ops-map/ (GitHub Pages, `main` branch, root folder)
+
+## Files
+- `index.html`: the whole app (Leaflet 1.9.4 from unpkg, no build step). All settings are in the `CFG` block near the top of the script.
+- `worker.js`: Cloudflare Worker `lke-ops` at https://lke-ops.johnmariogazzara.workers.dev
+  - `/tiles/{z}/{x}/{y}.png?s=voyager`: CARTO basemap. The key is the Worker secret `CARTO_KEY`. **Never put the key in this repo.**
+  - `/adsb?lat=&lon=&dist=`: aircraft from adsb.fi, then airplanes.live, then adsb.lol. Browsers can't call these directly (CORS/network).
+  - Only `https://johngazzara.github.io` (and `null` origin) may use it.
+- `wrangler.toml` + `.github/workflows/deploy-worker.yml`: pushing a change to `worker.js` deploys it (secret `CLOUDFLARE_API_TOKEN`).
+- `data/lakehurst.json`: OpenStreetMap extract (base perimeter relation 7457729, CR 539 roads, runways, control towers, rail = test tracks, jump-circle clearing). Built by `tools/osm_fetch.py` + `tools/osm_extract.py`.
+- `.github/workflows/fetch-base-data.yml`: read-only, manual. Downloads the extract and prints it (gzip+base64) to the job log. Commit the result by hand.
+
+## How the map draws the base
+- OSM has no separate Lakehurst area, only Joint Base McGuire–Dix–Lakehurst. The page keeps the joint-base perimeter that is east of CR 539 (Pinehurst Rd / Whiting-New Egypt Rd) and north of `CFG.lakehurstSouthLat`, and closes the outline along the road.
+- RALS = the runway nearest our building (OSM way 170671500, ref 12/30). Its mapped line stops ~1 km short, so it is extended to `CFG.ralsSE`.
+- Test tracks = the 5 OSM rail ways within ~1.5 nm of the building. EMALS / Steam Cats / 355 are at the SE end of RALS (`CFG.places`).
+- Detail labels (towers, buildings, tracks, jump circle) show only at zoom >= 13.
+
+## Key places (lat, lon)
+- Building 672 / map centre: 40.03200, -74.40106
+- RALS Tower: 40.02347, -74.39376 (from the user). KNEL tower comes from OSM.
+- Jump circle: 40.03653, -74.37089, r ≈ 610 m (from the OSM heath polygon)
+
+## Gotchas
+- Overpass API refuses requests from Cloudflare and GitHub runners; use the OSM main API (`/api/0.6/map`, max 50k nodes per box, so split boxes).
+- GitHub Pages caches ~10 min; hard refresh (Ctrl+Shift+R) to see changes.
+- RainViewer free tier: max zoom 7, 100 requests/min, so radar frames load gradually. IEM NEXRAD + CSS blur is the fallback.
+- Blitzortung lightning is an unofficial community feed; fine for now, but a licensed feed is needed for official use.
+- The app must survive running for days on a TV: keep marker/trail/strike counts bounded and avoid leaks.
+
+## Testing
+No test suite. Render with Playwright (headless Chromium), routing network calls to mock JSON, serve the repo with
+`python3 -m http.server` so `data/lakehurst.json` loads, and screenshot both zoomed out and zoomed in to the base.
+
+## Ideas not done yet
+Scheduled nightly reload + stale-data watchdog for the TV, wall-display mode, auto-reload when a new version is published,
+lightning stand-down timer (30 min after last strike ≤ 5 mi), TFR/airspace overlay, NOTAMs (`CFG.notamUrl`).
