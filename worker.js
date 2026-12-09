@@ -1,7 +1,6 @@
 // Cloudflare Worker for the LKE Ops Map.
 //   /tiles/{z}/{x}/{y}.png?s=voyager|dark_all -> CARTO basemap; the CARTO key is a Worker secret, never in the page
 //   /adsb?lat=&lon=&dist=   -> live aircraft (adsb.fi, then airplanes.live, then adsb.lol)
-//   /osm                    -> Lakehurst boundary, Pinehurst Rd / New Egypt Rd, runways (incl. RALS) and test tracks from OpenStreetMap, cached 7 days
 //
 // Setup (free plan is plenty):
 //   1. dash.cloudflare.com > Workers & Pages > Create > Start with Hello World > Deploy.
@@ -24,7 +23,6 @@ export default {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/tiles/')) return tiles(request, env, ctx, url);
     if (url.pathname === '/adsb') return adsb(request, url);
-    if (url.pathname === '/osm') return osm(request, ctx);
     return new Response('Not found', { status: 404 });
   }
 };
@@ -78,42 +76,4 @@ async function adsb(request, url) {
   }
   return new Response(JSON.stringify({ ac: [], error: 'all feeds failed' }),
     { status: 502, headers: { ...cors, 'Content-Type': 'application/json' } });
-}
-
-// ---------- base features (OpenStreetMap via Overpass) ----------
-// Fixed query, so nothing the caller sends reaches Overpass. Geometry is clipped to the Lakehurst area
-// (out geom with a box) so the joint-base boundary stays small.
-const OSM_QUERY = `[out:json][timeout:90];
-(
-  wr["landuse"="military"](39.98,-74.47,40.08,-74.28);
-  wr["military"](39.98,-74.47,40.08,-74.28);
-  way["aeroway"="runway"](39.98,-74.47,40.08,-74.28);
-  way["railway"](around:3000,40.0320,-74.40106);
-  way["highway"]["name"~"Pinehurst|New Egypt",i](39.95,-74.52,40.10,-74.30);
-);
-out geom(39.94,-74.53,40.10,-74.26);`;
-
-async function osm(request, ctx) {
-  const origin = request.headers.get('Origin') || 'null';
-  const cors = { 'Access-Control-Allow-Origin': ALLOWED_ORIGINS.includes(origin) ? origin : SITE, 'Vary': 'Origin',
-                 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=3600' };
-  if (!ALLOWED_ORIGINS.includes(origin)) return new Response('Forbidden', { status: 403, headers: cors });
-
-  const cache = caches.default, key = new Request('https://osm-cache/lakehurst-v5');
-  const hit = await cache.match(key);
-  if (hit) return new Response(hit.body, { headers: cors });
-
-  for (const host of ['https://overpass-api.de', 'https://overpass.kumi.systems', 'https://overpass.private.coffee']) {
-    try {
-      const res = await fetch(host + '/api/interpreter', {
-        method: 'POST', body: 'data=' + encodeURIComponent(OSM_QUERY),
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'LKE-Ops-Map/1.0' } });
-      if (!res.ok || !(res.headers.get('Content-Type') || '').includes('json')) continue;
-      // Stream straight through (no parsing) and keep a copy in the cache for 7 days.
-      const [toClient, toCache] = res.body.tee();
-      ctx.waitUntil(cache.put(key, new Response(toCache, { headers: { 'Cache-Control': 'public, max-age=604800' } })));
-      return new Response(toClient, { headers: cors });
-    } catch (e) { /* try the next server */ }
-  }
-  return new Response(JSON.stringify({ elements: [], error: 'overpass unavailable' }), { status: 502, headers: cors });
 }
