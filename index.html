@@ -100,6 +100,7 @@ button{font:inherit;color:inherit;cursor:pointer}
     </div>
   </div>
   <div id="ltgBanner" class="hud"></div>
+  <div id="zoomNote" class="hud" style="display:none;top:70px;left:50%;transform:translateX(-50%);padding:8px 14px;font-weight:600"></div>
 
   <div id="layers" class="hud">
     <div class="tg" id="toggles">
@@ -248,7 +249,10 @@ const CFG = {
   // Leave blank and the page uses darkened OpenStreetMap tiles and calls the aircraft feeds directly.
   worker: 'https://lke-ops.johnmariogazzara.workers.dev',
   center: [40.03200, -74.40106],           // our building, NAES Lakehurst (40°01'55.2"N 74°24'03.8"W)
-  zoom: 11,                                 // home view; the map returns here after 60 s untouched
+  zoom: 11,                                 // starting zoom before the home view is fitted
+  homeRadiusMi: 10,                         // home view fits this ring; the map returns here after 60 s untouched
+  // Zoom out to the 20 mi ring for a while when something worth seeing appears just outside the home view.
+  autoZoom: {outRadiusMi: 20, holdMs: 45e3, cooldownMs: 3*60e3, maxAltFt: 10000},
   // Facilities to highlight, drawn on top of everything in the base layer. Each is a line through its points.
   // Example: {name:'RALS', color:'#f472b6', width:6, pts:[[40.0300,-74.3500],[40.0350,-74.3400]]}
   sites: [],
@@ -333,9 +337,22 @@ const wake = () => { document.body.classList.remove('idle'); clearTimeout(hideT)
 ['mousemove','mousedown','touchstart','keydown','wheel'].forEach(ev => document.addEventListener(ev, wake, {passive:true}));
 wake();
 // Return to the home view after 60 s without anyone touching the map (it lives on a TV).
-let idleT = null;
-const goHome = () => { map.closePopup(); map.setView(CFG.center, CFG.zoom); };
-['mousedown','touchstart','wheel','keydown'].forEach(ev => document.addEventListener(ev, () => { clearTimeout(idleT); idleT = setTimeout(goHome, 60e3); }, {passive:true}));
+let idleT = null, lastUser = 0, outUntil = 0, lastOut = -1e12;
+const ringBounds = mi => L.latLng(CFG.center).toBounds(mi * 1609.34 * 2);
+const goHome = () => { map.closePopup(); outUntil = 0; $('zoomNote').style.display = 'none'; map.flyToBounds(ringBounds(CFG.homeRadiusMi), {padding:[8, 8], duration:1.2}); };
+['mousedown','touchstart','wheel','keydown'].forEach(ev => document.addEventListener(ev, () => { lastUser = Date.now(); clearTimeout(idleT); idleT = setTimeout(goHome, 60e3); }, {passive:true}));
+map.fitBounds(ringBounds(CFG.homeRadiusMi), {padding:[8, 8]});
+// Momentary zoom-out (lightning or a low aircraft between the home ring and the outer ring). Never while someone is using the map.
+function autoZoomOut(why){
+  const now = Date.now();
+  if(now - lastUser < 60e3) return;
+  if(outUntil > now){ outUntil = now + CFG.autoZoom.holdMs; $('zoomNote').textContent = why; return; }   // already out: extend
+  if(now - lastOut < CFG.autoZoom.cooldownMs) return;
+  lastOut = now; outUntil = now + CFG.autoZoom.holdMs;
+  $('zoomNote').textContent = why; $('zoomNote').style.display = 'block';
+  map.flyToBounds(ringBounds(CFG.autoZoom.outRadiusMi), {padding:[8, 8], duration:1.2});
+}
+setInterval(() => { if(outUntil && Date.now() > outUntil && Date.now() - lastUser > 60e3) goHome(); }, 1000);
 const ATTR = ' · Wind: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> · Radar: <a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer</a> · ADS-B: adsb.lol / airplanes.live / adsb.fi · Wx: NWS AWC · Lightning: Blitzortung.org';
 let baseLayer = null;
 function setBase(style){
@@ -363,8 +380,8 @@ const groups = { radar:L.layerGroup(), traffic:L.layerGroup(), trails:L.layerGro
 Object.values(groups).forEach(g => g.addTo(map));
 
 // range rings in statute miles, matching the lightning stand-down distances
-[5,10,15].forEach(mi => {
-  L.circle(CFG.center, {radius: mi*1609.34, color: mi===5?'#ef4444':mi===10?'#f59e0b':'#eab308', weight:1.5, dashArray:'6 6', fill:false, interactive:false}).addTo(groups.rings);
+[5,10,15,20].forEach(mi => {
+  L.circle(CFG.center, {radius: mi*1609.34, color: mi===5?'#ef4444':mi===10?'#f59e0b':mi===15?'#eab308':'#64748b', weight:1.5, dashArray:'6 6', fill:false, interactive:false}).addTo(groups.rings);
   L.marker([CFG.center[0] + mi/69.0, CFG.center[1]], {interactive:false, icon:L.divIcon({className:'', html:`<span style="font:600 12px var(--mono);color:#f8fafc;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000">${mi} mi</span>`, iconSize:[44,16], iconAnchor:[22,8]})}).addTo(groups.rings);
 });
 L.circleMarker(CFG.center, {radius:5, color:'#fff', weight:2, fillColor:'#0ea5e9', fillOpacity:1, interactive:false}).addTo(groups.rings);
@@ -629,8 +646,16 @@ function acPopup(a){
   return `<div class="pop"><h4>${esc((a.flight||'').trim() || a.hex)}${(a.dbFlags&1)?' <span class="mil">MIL</span>':''}</h4><table>${rows.map(([k,v]) => `<tr><td>${k}</td><td>${esc(v??'--')}</td></tr>`).join('')}</table>
     <a href="https://globe.adsb.fi/?icao=${esc(a.hex)}" target="_blank" rel="noopener" style="color:#60a5fa">Open track ↗</a></div>`;
 }
+let trafficLoaded = false;
 function drawTraffic(list){
   const seen = new Set();
+  if(trafficLoaded) list.forEach(a => {
+    const mi = nm2mi(a._d), low = a.alt_baro === 'ground' || (typeof a.alt_baro === 'number' && a.alt_baro <= CFG.autoZoom.maxAltFt);
+    const prev = ac.get(a.hex), prevMi = prev && prev.a ? nm2mi(prev.a._d) : Infinity;
+    if(low && a.alt_baro !== 'ground' && mi > CFG.homeRadiusMi && mi <= CFG.autoZoom.outRadiusMi && prevMi > CFG.autoZoom.outRadiusMi)
+      autoZoomOut(`✈ ${(a.flight || '').trim() || a.hex.toUpperCase()} ${mi.toFixed(0)} mi ${compass(a._b)} · ${Number(a.alt_baro).toLocaleString()} ft`);
+  });
+  trafficLoaded = true;
   list.forEach(a => {
     if(a.lat == null || a.lon == null) return;
     seen.add(a.hex);
@@ -703,6 +728,8 @@ function addStrike(lat, lon, mi, t){
   const mk = L.marker([lat,lon], {interactive:false, icon:L.divIcon({className:'', iconSize:[18,18], iconAnchor:[9,9],
     html:'<svg width="18" height="18" viewBox="0 0 18 18"><path d="M10 1 3 10h5l-1 7 7-9H9l1-7Z" fill="#facc15" stroke="#000" stroke-width=".8"/></svg>'})}).addTo(groups.lightning);
   strikes.push({lat, lon, mi, t, mk});
+  if(Date.now() - t < 120e3 && mi > CFG.homeRadiusMi && mi <= CFG.autoZoom.outRadiusMi)
+    autoZoomOut(`⚡ Lightning ${mi.toFixed(0)} mi ${compass(bearing(CFG.center[0], CFG.center[1], lat, lon))}`);
 }
 function updateLtg(){
   const now = Date.now();
