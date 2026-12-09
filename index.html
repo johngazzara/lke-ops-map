@@ -206,7 +206,7 @@ const CFG = {
   // It serves the CARTO dark basemap (the key stays secret inside the Worker) and relays aircraft data.
   // Leave blank and the page uses darkened OpenStreetMap tiles and calls the aircraft feeds directly.
   worker: 'https://lke-ops.johnmariogazzara.workers.dev',
-  center: [40.0331, -74.3533],             // NAES Lakehurst / Maxfield Field (KNEL)
+  center: [40.03200, -74.40106],           // our building, NAES Lakehurst (40°01'55.2"N 74°24'03.8"W)
   zoom: 11,                                 // home view; the map returns here after 60 s untouched
   // Facilities to highlight, drawn on top of everything in the base layer. Each is a line through its points.
   // Example: {name:'RALS', color:'#f472b6', width:6, pts:[[40.0300,-74.3500],[40.0350,-74.3400]]}
@@ -584,9 +584,8 @@ function updateLtg(){
 }
 connectLtg(); setInterval(updateLtg, 5000);
 
-/* ======================== JB MDL OUTLINES + RUNWAYS ========================
-   Whole-base outline: DoD MIRTA boundary (via the BTS National Transportation Atlas service).
-   McGuire / Dix / Lakehurst areas and runways: OpenStreetMap, via the Overpass API.
+/* ======================== LAKEHURST OUTLINE + RUNWAYS ========================
+   Lakehurst boundary and runways: OpenStreetMap, via the Overpass API.
    Both are cached in the browser for 7 days so the map draws instantly and survives outages. */
 const BASE_COL = {mcguire:'#60a5fa', dix:'#4ade80', lakehurst:'#fbbf24', jb:'#e2e8f0'};
 const BASE_NAME = {mcguire:'McGuire', dix:'Dix', lakehurst:'Lakehurst'};
@@ -607,13 +606,7 @@ function classify(name){ const n = (name||'').toLowerCase();
   return null; }
 async function loadBase(){
   groups.base.clearLayers();
-  // 1. Whole joint base outline (DoD)
-  try{
-    const q = encodeURIComponent("siteName='Joint Base McGuire-Dix-Lakehurst'");
-    const g = await cachedJSON('mirta', `https://services.arcgis.com/xOi1kZaI0eWDREZv/arcgis/rest/services/NTAD_Military_Bases/FeatureServer/0/query?where=${q}&outFields=siteName&outSR=4326&maxAllowableOffset=0.0002&f=geojson`);
-    L.geoJSON(g, {pane:'base', interactive:false, style:{color:BASE_COL.jb, weight:2.5, dashArray:'8 6', fill:false, opacity:.9}}).addTo(groups.base);
-  }catch(e){ console.warn('MIRTA outline unavailable', e); }
-  // 2. Component areas and runways (OpenStreetMap)
+  // 1. Lakehurst boundary and its runways (OpenStreetMap)
   try{
     const ql = `[out:json][timeout:25];(wr["landuse"="military"](${BBOX});wr["military"](${BBOX});way["aeroway"="runway"](${BBOX}););out geom tags;`;
     const j = await cachedJSON('osm', 'https://overpass-api.de/api/interpreter', {method:'POST', body:'data=' + encodeURIComponent(ql), headers:{'Content-Type':'application/x-www-form-urlencoded'}});
@@ -622,12 +615,13 @@ async function loadBase(){
       const t = el.tags || {};
       if(t.aeroway === 'runway' && el.geometry){
         const ll = el.geometry.map(p => [p.lat, p.lon]);
+        if(ll.some(p => p[1] < -74.49)) return;                 // Lakehurst runways only (skip McGuire)
         L.polyline(ll, {pane:'base', color:'#0a0e16', weight:9, opacity:.7, interactive:false}).addTo(groups.base);
         L.polyline(ll, {pane:'base', color:'#f8fafc', weight:4, interactive:false}).addTo(groups.base);
         if(t.ref) baseLbl(ll[ll.length-1], t.ref, '#f8fafc').addTo(groups.base);
         return;
       }
-      const k = classify(t.name || t.official_name || t.operator); if(!k || k === 'jb') return;
+      const k = classify(t.name || t.official_name || t.operator); if(k !== 'lakehurst') return;
       const col = BASE_COL[k], lines = [];
       if(el.type === 'way' && el.geometry) lines.push(el.geometry.map(p => [p.lat, p.lon]));
       if(el.type === 'relation') (el.members || []).forEach(m => { if(m.role !== 'inner' && m.geometry) lines.push(m.geometry.map(p => [p.lat, p.lon])); });
@@ -636,7 +630,7 @@ async function loadBase(){
         const b = L.latLngBounds(lines.flat()); baseLbl(b.getCenter(), BASE_NAME[k], col).addTo(groups.base); }
     });
   }catch(e){ console.warn('OSM base data unavailable', e); }
-  // 3. Facilities you listed in CFG.sites (RALS, test tracks…)
+  // 2. Facilities you listed in CFG.sites (RALS, test tracks…)
   CFG.sites.forEach(f => {
     L.polyline(f.pts, {pane:'base', color:'#0a0e16', weight:(f.width||5)+5, opacity:.7, interactive:false}).addTo(groups.base);
     L.polyline(f.pts, {pane:'base', color:f.color||'#f472b6', weight:f.width||5, interactive:false}).addTo(groups.base);
