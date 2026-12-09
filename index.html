@@ -161,8 +161,8 @@ button{font:inherit;color:inherit;cursor:pointer}
     <div class="card">
       <div class="ltgGrid">
         <div><b id="l5">0</b><small>≤ 5 mi</small></div>
-        <div><b id="l15">0</b><small>≤ 15 mi</small></div>
-        <div><b id="l30">0</b><small>≤ 30 mi</small></div>
+        <div><b id="l15">0</b><small>≤ 10 mi</small></div>
+        <div><b id="l30">0</b><small>≤ 15 mi</small></div>
       </div>
       <div class="ltgNear" id="ltgNear">No strikes in the last 15 min.</div>
     </div>
@@ -284,8 +284,8 @@ const groups = { radar:L.layerGroup(), traffic:L.layerGroup(), trails:L.layerGro
 Object.values(groups).forEach(g => g.addTo(map));
 
 // range rings in statute miles, matching the lightning stand-down distances
-[5,15,30].forEach(mi => {
-  L.circle(CFG.center, {radius: mi*1609.34, color: mi===5?'#ef4444':mi===15?'#f59e0b':'#64748b', weight:1.5, dashArray:'6 6', fill:false, interactive:false}).addTo(groups.rings);
+[5,10,15].forEach(mi => {
+  L.circle(CFG.center, {radius: mi*1609.34, color: mi===5?'#ef4444':mi===10?'#f59e0b':'#eab308', weight:1.5, dashArray:'6 6', fill:false, interactive:false}).addTo(groups.rings);
   L.marker([CFG.center[0] + mi/69.0, CFG.center[1]], {interactive:false, icon:L.divIcon({className:'', html:`<span style="font:11px var(--mono);color:#94a3b8;text-shadow:0 0 3px #000">${mi} mi</span>`, iconSize:[40,14], iconAnchor:[20,7]})}).addTo(groups.rings);
 });
 L.circleMarker(CFG.center, {radius:5, color:'#fff', weight:2, fillColor:'#0ea5e9', fillOpacity:1, interactive:false}).addTo(groups.rings);
@@ -575,7 +575,7 @@ function updateLtg(){
     if(age > CFG.strikeKeepMs){ groups.lightning.removeLayer(s.mk); strikes.splice(i,1); continue; }
     const el = s.mk.getElement(); if(el) el.style.opacity = String(Math.max(.25, 1 - age/CFG.strikeKeepMs)); }
   const c = r => strikes.filter(s => s.mi <= r).length;
-  $('l5').textContent = c(5); $('l15').textContent = c(15); $('l30').textContent = c(30);
+  $('l5').textContent = c(5); $('l15').textContent = c(10); $('l30').textContent = c(15);
   const near = strikes.reduce((a,s) => !a || s.mi < a.mi ? s : a, null), last = strikes.reduce((a,s) => !a || s.t > a.t ? s : a, null);
   $('ltgNear').textContent = near ? `Closest ${near.mi.toFixed(1)} mi ${compass(bearing(CFG.center[0],CFG.center[1],near.lat,near.lon))} · latest ${ago(now - last.t)}` : 'No strikes in the last 15 min.';
   const b = $('ltgBanner'), in5 = strikes.filter(s => s.mi <= 5), in15 = strikes.filter(s => s.mi <= 15);
@@ -609,10 +609,10 @@ async function loadBase(){
   groups.base.clearLayers();
   // 1. Lakehurst boundary, runways (RALS) and test tracks (OpenStreetMap, through the Worker)
   try{
-    const ql = `[out:json][timeout:25];(wr["landuse"="military"](${BBOX});wr["military"](${BBOX});way["aeroway"="runway"](${BBOX});way["railway"](around:3000,${CFG.center[0]},${CFG.center[1]}););out geom tags;`;
+    const ql = `[out:json][timeout:25];(wr["landuse"="military"](${BBOX});wr["military"](${BBOX});way["aeroway"="runway"](${BBOX});way["railway"](around:3000,${CFG.center[0]},${CFG.center[1]}););out geom;`;
     const j = CFG.worker
-      ? await cachedJSON('osm2', `${CFG.worker}/osm`)
-      : await cachedJSON('osm2', 'https://overpass-api.de/api/interpreter', {method:'POST', body:'data=' + encodeURIComponent(ql), headers:{'Content-Type':'application/x-www-form-urlencoded'}});
+      ? await cachedJSON('osm3', `${CFG.worker}/osm`)
+      : await cachedJSON('osm3', 'https://overpass-api.de/api/interpreter', {method:'POST', body:'data=' + encodeURIComponent(ql), headers:{'Content-Type':'application/x-www-form-urlencoded'}});
     const labelled = {}, [cy, cx] = CFG.center;
     const near = ll => Math.min(...ll.map(p => distNm(cy, cx, p[0], p[1])));
     const runways = (j.elements || []).filter(el => el.tags && el.tags.aeroway === 'runway' && el.geometry)

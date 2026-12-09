@@ -89,14 +89,14 @@ const OSM_QUERY = `[out:json][timeout:90];
   way["aeroway"="runway"](39.98,-74.47,40.08,-74.28);
   way["railway"](around:3000,40.0320,-74.40106);
 );
-out geom tags;`;
+out geom;`;
 
 async function osm(request, ctx) {
   const origin = request.headers.get('Origin') || 'null';
   const cors = { 'Access-Control-Allow-Origin': ALLOWED_ORIGINS.includes(origin) ? origin : SITE, 'Vary': 'Origin' };
   if (!ALLOWED_ORIGINS.includes(origin)) return new Response('Forbidden', { status: 403, headers: cors });
 
-  const cache = caches.default, key = new Request('https://osm-cache/lakehurst-v1');
+  const cache = caches.default, key = new Request('https://osm-cache/lakehurst-v2');
   let body = null;
   const hit = await cache.match(key);
   if (hit) body = await hit.text();
