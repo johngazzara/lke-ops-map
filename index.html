@@ -111,6 +111,7 @@ button{font:inherit;color:inherit;cursor:pointer}
       <button data-l="alerts" aria-pressed="true">NWS alerts</button>
       <button data-l="rings" aria-pressed="true">Range rings</button>
       <button data-l="base" aria-pressed="true">Base outline</button>
+      <button data-l="wind" aria-pressed="false">Wind</button>
     </div>
     <div class="tg seg" id="basemap" role="group" aria-label="Map style">
       <button data-b="dark">Dark</button><button data-b="light">Light</button><button data-b="sat">Satellite</button>
@@ -335,7 +336,7 @@ wake();
 let idleT = null;
 const goHome = () => { map.closePopup(); map.setView(CFG.center, CFG.zoom); };
 ['mousedown','touchstart','wheel','keydown'].forEach(ev => document.addEventListener(ev, () => { clearTimeout(idleT); idleT = setTimeout(goHome, 60e3); }, {passive:true}));
-const ATTR = ' · Radar: <a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer</a> · ADS-B: adsb.lol / airplanes.live / adsb.fi · Wx: NWS AWC · Lightning: Blitzortung.org';
+const ATTR = ' · Wind: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> · Radar: <a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer</a> · ADS-B: adsb.lol / airplanes.live / adsb.fi · Wx: NWS AWC · Lightning: Blitzortung.org';
 let baseLayer = null;
 function setBase(style){
   if(baseLayer) map.removeLayer(baseLayer);
@@ -358,7 +359,7 @@ map.createPane('wx').style.zIndex = 420;
 map.createPane('base').style.zIndex = 360;
 map.createPane('air').style.zIndex = 650;
 
-const groups = { radar:L.layerGroup(), traffic:L.layerGroup(), trails:L.layerGroup(), lightning:L.layerGroup(), alerts:L.layerGroup(), rings:L.layerGroup(), stations:L.layerGroup(), base:L.layerGroup() };
+const groups = { radar:L.layerGroup(), traffic:L.layerGroup(), trails:L.layerGroup(), lightning:L.layerGroup(), alerts:L.layerGroup(), rings:L.layerGroup(), stations:L.layerGroup(), base:L.layerGroup(), wind:L.layerGroup() };
 Object.values(groups).forEach(g => g.addTo(map));
 
 // range rings in statute miles, matching the lightning stand-down distances
@@ -369,12 +370,12 @@ Object.values(groups).forEach(g => g.addTo(map));
 L.circleMarker(CFG.center, {radius:5, color:'#fff', weight:2, fillColor:'#0ea5e9', fillOpacity:1, interactive:false}).addTo(groups.rings);
 
 /* ======================== LAYER TOGGLES ======================== */
-const state = Object.assign({radar:true,traffic:true,labels:true,trails:true,lightning:true,alerts:true,rings:true,base:true,basemap:'dark'}, store.get('layers', {}));
+const state = Object.assign({radar:true,traffic:true,labels:true,trails:true,lightning:true,alerts:true,rings:true,base:true,wind:false,basemap:'dark'}, store.get('layers', {}));
 if(state.dark === false && !store.get('layers', {}).basemap) state.basemap = 'light';   // carry over the old Dark map toggle
 let baseNow = null;
 function applyLayers(){
   document.querySelectorAll('#toggles button').forEach(b => b.setAttribute('aria-pressed', !!state[b.dataset.l]));
-  ['radar','traffic','trails','lightning','alerts','rings','base'].forEach(k => {
+  ['radar','traffic','trails','lightning','alerts','rings','base','wind'].forEach(k => {
     const g = groups[k]; if(state[k] && !map.hasLayer(g)) g.addTo(map); if(!state[k] && map.hasLayer(g)) map.removeLayer(g);
   });
   if(!state.traffic && map.hasLayer(groups.trails)) map.removeLayer(groups.trails);
@@ -446,9 +447,7 @@ function drawStations(){
   CFG.stations.forEach(id => {
     const m = metars[id]; if(!m || m.lat == null) return;
     const cat = m._cat, col = CAT_COL[cat];
-    const arrow = (m.wspd > 0 && typeof m.wdir === 'number')
-      ? `<svg width="18" height="18" viewBox="-9 -9 18 18" style="transform:rotate(${m.wdir+180}deg)"><path d="M0 -8 L4 2 L0 0 L-4 2Z" fill="#e6ebf2"/></svg>` : '';
-    const html = `<div class="stn"><b style="background:${col}"></b>${esc(id)}${arrow}<span style="font-weight:400">${esc(windTxt(m))}</span></div>`;
+    const html = `<div class="stn"><b style="background:${col}"></b>${esc(id)}</div>`;
     const icon = L.divIcon({className:'', html, iconSize:null, iconAnchor:[7,7]});
     if(stnMarkers[id]) stnMarkers[id].setIcon(icon);
     else { stnMarkers[id] = L.marker([m.lat, m.lon], {icon, pane:'wx'}).addTo(groups.stations).on('click', () => selectStn(id)); }
@@ -567,7 +566,7 @@ async function loadWx(){
     tafs = {}; (t||[]).forEach(o => { tafs[o.icaoId] = o; });
     if(!metars[sel]) sel = CFG.stations.find(s => metars[s]) || sel;
     wxAt = Date.now(); pill('p-wx','ok','Wx');
-    drawStations(); renderStnTabs(); renderStnCard(); renderTaf();
+    drawStations(); renderStnTabs(); renderStnCard(); renderTaf(); drawWind();
   }catch(e){
     pill('p-wx','bad','Wx');
     if(!wxAt) $('stnCard').innerHTML = `<div class="empty">Could not reach aviationweather.gov (${esc(e.message)}). If this is a CORS block, set <code>awcBase</code> to a proxy.</div>`;
@@ -720,6 +719,41 @@ function updateLtg(){
   else b.style.display = 'none';
 }
 connectLtg(); setInterval(updateLtg, 5000);
+
+/* ======================== WIND LAYER ========================
+   Arrows blow the way the wind goes; length and colour scale with speed (gusts set the colour).
+   Grid: Open-Meteo current 10 m wind (model, free, no key). Stations: measured METAR wind (white outline). */
+let windGrid = [];
+const windCol = sp => sp >= 25 ? '#ef4444' : sp >= 15 ? '#f59e0b' : sp >= 8 ? '#facc15' : '#4ade80';
+function windArrow(ll, dir, spd, gst, measured){
+  if(!(spd > 0) || typeof dir !== 'number') return null;
+  const len = Math.min(44, 14 + spd * 1.4), col = windCol(Math.max(spd, gst || 0)), W = 52;
+  const svg = `<svg width="${W}" height="${W}" viewBox="${-W/2} ${-W/2} ${W} ${W}" style="transform:rotate(${dir + 180}deg);overflow:visible">
+    <line x1="0" y1="${len/2}" x2="0" y2="${-len/2 + 6}" stroke="#0a0e16" stroke-width="${measured ? 6 : 5}" stroke-linecap="round"/>
+    <line x1="0" y1="${len/2}" x2="0" y2="${-len/2 + 6}" stroke="${col}" stroke-width="${measured ? 3.5 : 2.5}" stroke-linecap="round"/>
+    <path d="M0 ${-len/2 - 2} L6 ${-len/2 + 8} L-6 ${-len/2 + 8} Z" fill="${col}" stroke="${measured ? '#fff' : '#0a0e16'}" stroke-width="${measured ? 1.5 : 1}"/></svg>`;
+  const txt = `<span style="position:absolute;left:50%;top:50%;transform:translate(-50%,${len/2 + 4}px);font:700 11px var(--mono);color:#fff;text-shadow:0 0 3px #000,0 0 3px #000;white-space:nowrap">${spd}${gst ? 'G' + gst : ''}</span>`;
+  return L.marker(ll, {pane:'wx', interactive:false, icon:L.divIcon({className:'', iconSize:[W, W], iconAnchor:[W/2, W/2], html: svg + txt})});
+}
+function drawWind(){
+  groups.wind.clearLayers();
+  windGrid.forEach(p => { const m = windArrow([p.lat, p.lon], p.dir, p.spd, p.gst > p.spd + 5 ? p.gst : 0, false); if(m) m.addTo(groups.wind); });
+  CFG.stations.forEach(id => { const m = metars[id]; if(!m || m.lat == null) return;
+    const a = windArrow([m.lat, m.lon], m.wdir, m.wspd, m.wgst, true); if(a) a.addTo(groups.wind); });
+}
+async function loadWindGrid(){
+  const lats = [], lons = [], [cy, cx] = CFG.center;
+  for(let i = -2; i <= 2; i++) for(let k = -3; k <= 3; k++){ lats.push((cy + i*0.12).toFixed(3)); lons.push((cx + k*0.15).toFixed(3)); }
+  try{
+    const j = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${lats.join(',')}&longitude=${lons.join(',')}&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=kn`);
+    windGrid = (Array.isArray(j) ? j : [j]).filter(r => r && r.current).map(r => ({lat: r.latitude, lon: r.longitude,
+      dir: r.current.wind_direction_10m, spd: Math.round(r.current.wind_speed_10m), gst: Math.round(r.current.wind_gusts_10m)}))
+      // skip grid points that sit right on a weather station (the measured arrow is drawn there)
+      .filter(p => !CFG.stations.some(id => metars[id] && metars[id].lat != null && distNm(p.lat, p.lon, metars[id].lat, metars[id].lon) < 3));
+  }catch(e){ windGrid = []; console.warn('wind grid unavailable', e); }
+  drawWind();
+}
+loadWindGrid(); setInterval(loadWindGrid, 15*60e3);
 
 /* ======================== LAKEHURST OUTLINE + RUNWAYS ========================
    Lakehurst boundary and runways: OpenStreetMap, via the Overpass API.
