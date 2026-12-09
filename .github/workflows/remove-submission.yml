@@ -25,4 +25,4 @@ jobs:
       - uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          command: kv key delete "${{ steps.k.outputs.key }}" --namespace-id=1c03a55f86bb40c482c445ff5c7566e8 --remote
+          command: kv key delete "${{ steps.k.outputs.key }}" --namespace-id=1c03a55f86bb40c482c445ff5c7566e8
