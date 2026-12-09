@@ -350,7 +350,7 @@ function autoZoomOut(why){
 setInterval(() => { if(outUntil && Date.now() > outUntil && Date.now() - lastUser > 60e3) goHome(); }, 1000);
 const ATTR = ' · Wind: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> · Radar: <a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer</a> · ADS-B: adsb.lol / airplanes.live / adsb.fi · Wx: NWS AWC · Lightning: Blitzortung.org';
 let baseLayer = null;
-function setBase(style){
+function setBase(style, labels){
   if(baseLayer) map.removeLayer(baseLayer);
   const dark = style === 'dark';
   baseLayer = style === 'sat'
@@ -359,7 +359,7 @@ function setBase(style){
         attribution:'Imagery © Esri, Maxar, Earthstar Geographics' + ATTR})
     : CFG.worker
     // CARTO through the Worker: Voyager (light, blue water, clear labels) or Dark Matter, brightened.
-    ? L.tileLayer(`${CFG.worker}/tiles/{z}/{x}/{y}{r}.png?s=voyager`, {maxZoom:18, className: dark ? 'base-dark' : '',
+    ? L.tileLayer(`${CFG.worker}/tiles/{z}/{x}/{y}{r}.png?s=${labels ? 'voyager' : 'voyager_nolabels'}`, {maxZoom:18, className: dark ? 'base-dark' : '',
         attribution:'© OpenStreetMap contributors, © CARTO' + ATTR})
     // No Worker: plain OpenStreetMap tiles (darkened by CSS for the dark option).
     : L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:18, className: dark ? 'osm-dark' : '',
@@ -392,7 +392,8 @@ function applyLayers(){
   });
   if(!state.traffic && map.hasLayer(groups.trails)) map.removeLayer(groups.trails);
   $('map').classList.toggle('hide-lbl', !state.labels);
-  if(baseNow !== state.basemap){ baseNow = state.basemap; setBase(baseNow); }
+  const bKey = state.basemap + (state.labels ? '+l' : '');          // Labels off also drops town names from the map tiles
+  if(baseNow !== bKey){ baseNow = bKey; setBase(state.basemap, state.labels); }
   document.querySelectorAll('#basemap button').forEach(b => b.setAttribute('aria-pressed', b.dataset.b === state.basemap));
 }
 $('toggles').addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; state[b.dataset.l] = !state[b.dataset.l]; store.set('layers', state); applyLayers(); });

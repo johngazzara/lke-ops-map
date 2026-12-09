@@ -1,5 +1,5 @@
 // Cloudflare Worker for the LKE Ops Map.
-//   /tiles/{z}/{x}/{y}.png?s=voyager|dark_all -> CARTO basemap; the CARTO key is a Worker secret, never in the page
+//   /tiles/{z}/{x}/{y}.png?s=voyager|voyager_nolabels|dark_all -> CARTO basemap; the CARTO key is a Worker secret, never in the page
 //   /adsb?lat=&lon=&dist=   -> live aircraft (adsb.fi, then airplanes.live, then adsb.lol)
 //   /awc/metar|taf?ids=&format=json -> aviationweather.gov METAR / TAF (it blocks direct browser use)
 //
@@ -38,7 +38,7 @@ async function tiles(request, env, ctx, url) {
   const m = url.pathname.match(/^\/tiles\/(\d{1,2})\/(\d+)\/(\d+)(@2x)?\.png$/);
   if (!m || Number(m[1]) > 18) return new Response('Bad tile', { status: 400 });
   if (!env.CARTO_KEY) return new Response('CARTO_KEY secret not set', { status: 500 });
-  const STYLES = ['voyager', 'dark_all', 'light_all'];
+  const STYLES = ['voyager', 'voyager_nolabels', 'dark_all', 'light_all'];
   const style = STYLES.includes(url.searchParams.get('s')) ? url.searchParams.get('s') : 'voyager';
 
   const cache = caches.default;
