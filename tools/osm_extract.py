@@ -18,6 +18,9 @@ for path in sys.argv[1:]:
         rels[r.get('id')] = ([(m.get('type'), m.get('ref'), m.get('role')) for m in r.findall('member')],
                              {t.get('k'): t.get('v') for t in r.findall('tag')})
 
+# Named places to label on the map (hangars, eatery, numbered buildings).
+LABEL_RE = re.compile(r'^(Hangar (Number )?\d+|333 Eatery|Building \d+)$', re.I)
+
 def geom(refs):
     return [{'lat': nodes[r][0], 'lon': nodes[r][1]} for r in refs if r in nodes]
 
@@ -42,7 +45,7 @@ for wid, (refs, t) in ways.items():
     if jc:
         t = dict(t, _jump='1')
     # Named or numbered buildings / places anywhere on base (hangars, eateries, building numbers), for labels.
-    if ('building' in t or 'amenity' in t or 'aeroway' in t) and any(k in t for k in ('name', 'ref', 'addr:housenumber', 'building:ref')):
+    if LABEL_RE.search(t.get('name', '')):
         t = dict(t, _named='1'); keep = True
     # Buildings at the SE end of RALS (EMALS, steam catapults, 355) so labels can snap onto them.
     if 'building' in t and len(g) > 2:
@@ -55,7 +58,7 @@ for wid, (refs, t) in ways.items():
         c = {'lat': sum(p['lat'] for p in g) / len(g), 'lon': sum(p['lon'] for p in g) / len(g)}
         out.append({'type': 'node', 'id': int(wid), 'tags': t, **c})
 for nid, (lat, lon, t) in nodes.items():
-    if any(k in t for k in ('name', 'ref', 'addr:housenumber')) and ('amenity' in t or 'building' in t or 'shop' in t or 'aeroway' in t or 'historic' in t):
+    if LABEL_RE.search(t.get('name', '')):
         out.append({'type': 'node', 'id': int(nid), 'tags': dict(t, _named='1'), 'lat': lat, 'lon': lon})
         continue
     if is_tower(t):
