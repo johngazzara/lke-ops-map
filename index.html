@@ -21,9 +21,13 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1
 .leaflet-container{background:#0a0e16;font:inherit}
 .rdr-blur{filter:blur(3px)}
 .z-lo .lbl-detail{display:none}
-.lbl-tint{transition:opacity .3s}
+.ovl,.ovl-case{transition:stroke-opacity .3s}
+.ovl{stroke-opacity:.8}.ovl-case{stroke-opacity:.45}
+#map[data-z="13"] .ovl{stroke-opacity:.65}#map[data-z="13"] .ovl-case{stroke-opacity:.35}
+#map[data-z="12"] .ovl{stroke-opacity:.5}#map[data-z="12"] .ovl-case{stroke-opacity:.25}
+#map[data-z="11"] .ovl{stroke-opacity:.38}#map[data-z="11"] .ovl-case{stroke-opacity:.15}
+#map[data-z="10"] .ovl,#map[data-z="9"] .ovl,#map[data-z="8"] .ovl{stroke-opacity:.25}#map[data-z="10"] .ovl-case,#map[data-z="9"] .ovl-case,#map[data-z="8"] .ovl-case{stroke-opacity:0}
 #map[data-z="13"] .lbl-bld{display:none}
-#map[data-z="12"] .lbl-tint{opacity:.75}#map[data-z="11"] .lbl-tint{opacity:.5}#map[data-z="10"] .lbl-tint{opacity:.3}#map[data-z="9"] .lbl-tint,#map[data-z="8"] .lbl-tint{opacity:0}
 .base-dark{filter:invert(1) hue-rotate(180deg) brightness(.95) contrast(.9) saturate(.7)}
 .osm-dark{filter:invert(1) hue-rotate(180deg) brightness(.8) contrast(.9) saturate(.4)}
 button{font:inherit;color:inherit;cursor:pointer}
@@ -649,9 +653,9 @@ async function loadBase(){
     }
     runways.forEach(r => {
       const isR = r === rals, col = isR ? '#22d3ee' : '#f8fafc';
-      L.polyline(r.ll, {pane:'base', color:'#0a0e16', weight:isR ? 12 : 9, opacity:.7, interactive:false}).addTo(groups.base);
-      L.polyline(r.ll, {pane:'base', color:col, weight:isR ? 6 : 4, interactive:false}).addTo(groups.base);
-      if(isR) baseLbl(r.ll[0], 'RALS', col, false, '#67e8f9').addTo(groups.base);
+      L.polyline(r.ll, {pane:'base', className:'ovl-case', color:'#0a0e16', weight:isR ? 12 : 9, interactive:false}).addTo(groups.base);
+      L.polyline(r.ll, {pane:'base', className:'ovl', color:col, weight:isR ? 6 : 4, interactive:false}).addTo(groups.base);
+      if(isR) baseLbl(r.ll[0], 'RALS', col).addTo(groups.base);
     });
     // Control towers: the one at RALS, and KNEL's by the main runways.
     const towerIcon = (txt, col) => L.divIcon({className:'lbl-detail', iconSize:null, iconAnchor:[7,7],
@@ -662,7 +666,7 @@ async function loadBase(){
       .filter(el => distNm(el.lat, el.lon, CFG.ralsTower[0], CFG.ralsTower[1]) > 0.3)
       .forEach(el => L.marker([el.lat, el.lon], {pane:'base', interactive:false, icon:towerIcon('KNEL Tower', '#f8fafc')}).addTo(groups.base));
     const field = runways.filter(r => r !== rals);                   // the main airfield: one label, not one per runway
-    if(field.length) baseLbl(L.latLngBounds(field.flatMap(r => r.ll)).getNorthEast(), 'KNEL', '#f8fafc', false, '#cbd5e1').addTo(groups.base);
+    if(field.length) baseLbl(L.latLngBounds(field.flatMap(r => r.ll)).getNorthEast(), 'KNEL', '#f8fafc').addTo(groups.base);
     // West edge of the base = Pinehurst Road. Build a "road longitude at this latitude" lookup.
     // West edge: Pinehurst Road, then the New Egypt road it turns into to the south. Only points in the strip
     // beside the base, so the other Pinehurst street in Lakehurst town and the far end of New Egypt Rd are ignored.
@@ -701,10 +705,10 @@ async function loadBase(){
         const ll = el.geometry.map(p => [p.lat, p.lon]);
         if(near(ll) > 1.5) return;
         trackLines.push(ll);
-        L.polyline(ll, {pane:'base', color:'#0a0e16', weight:8, opacity:.7, interactive:false}).addTo(groups.base);
-        L.polyline(ll, {pane:'base', color:'#f472b6', weight:4, interactive:false}).addTo(groups.base);
+        L.polyline(ll, {pane:'base', className:'ovl-case', color:'#0a0e16', weight:8, interactive:false}).addTo(groups.base);
+        L.polyline(ll, {pane:'base', className:'ovl', color:'#f472b6', weight:4, interactive:false}).addTo(groups.base);
         if(!labelled.tracks){ labelled.tracks = 1;
-          const e = ll.reduce((a, p) => p[1] > a[1] ? p : a); baseLbl(e, 'Test Tracks', '#f472b6', false, '#f9a8d4').addTo(groups.base); }
+          const e = ll.reduce((a, p) => p[1] > a[1] ? p : a); baseLbl(e, 'Test Tracks', '#f472b6', true).addTo(groups.base); }
         return;
       }
       if(t.aeroway) return;
@@ -746,9 +750,9 @@ async function loadBase(){
     html:`<div style="display:flex;align-items:center;gap:5px;font:700 12px Inter,sans-serif;color:#f8fafc;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;white-space:nowrap">
       <span style="width:10px;height:10px;border-radius:2px;background:#f472b6;border:1.5px solid #0a0e16;flex:none"></span>${esc(pl.name)}</div>`})}).addTo(groups.base));
   if(CFG.jumpCircle){
-    L.circle(CFG.jumpCircle.center, {pane:'base', radius:CFG.jumpCircle.radiusM, color:'#a78bfa', weight:2.5, fill:false, interactive:false}).addTo(groups.base);
-    L.marker(CFG.jumpCircle.center, {pane:'base', interactive:false, icon:L.divIcon({className:'lbl-tint', iconSize:null,
-      html:'<span style="position:absolute;transform:translate(-50%,-50%);font:700 12px Inter,sans-serif;color:#c4b5fd;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;white-space:nowrap">Jump Circle</span>'})}).addTo(groups.base);
+    L.circle(CFG.jumpCircle.center, {pane:'base', className:'ovl', radius:CFG.jumpCircle.radiusM, color:'#a78bfa', weight:2.5, fill:false, interactive:false}).addTo(groups.base);
+    L.marker(CFG.jumpCircle.center, {pane:'base', interactive:false, icon:L.divIcon({className:'lbl-detail', iconSize:null,
+      html:'<span style="position:absolute;transform:translate(-50%,-50%);font:700 12px Inter,sans-serif;color:#f8fafc;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;white-space:nowrap">Jump Circle</span>'})}).addTo(groups.base);
   }
   // 2. Facilities you listed in CFG.sites (RALS, test tracks…)
   CFG.sites.forEach(f => {
