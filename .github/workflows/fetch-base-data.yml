@@ -10,16 +10,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Download OpenStreetMap extract (main API, 4 tiles to stay under its size limit)
+      - name: Download OpenStreetMap extract (main API, split into tiles under its size limit)
         run: |
-          i=0
-          for BB in "-74.48,39.97,-74.375,40.03" "-74.375,39.97,-74.27,40.03" "-74.48,40.03,-74.375,40.09" "-74.375,40.03,-74.27,40.09"; do
-            i=$((i+1))
-            curl -sS --fail-with-body --max-time 180 -A 'LKE-Ops-Map/1.0 (github.com/johngazzara/lke-ops-map)' \
-              "https://api.openstreetmap.org/api/0.6/map?bbox=$BB" -o "t$i.osm" || { echo "tile $i failed"; head -c 400 "t$i.osm"; exit 1; }
-            ls -la "t$i.osm"
-          done
-          python3 tools/osm_extract.py t1.osm t2.osm t3.osm t4.osm > lakehurst.json
+          python3 tools/osm_fetch.py -74.48 39.97 -74.27 40.09 tiles
+          python3 tools/osm_extract.py tiles/*.osm > lakehurst.json
           ls -la lakehurst.json
       - name: Print data (gzip + base64) for retrieval from the log
         run: |
