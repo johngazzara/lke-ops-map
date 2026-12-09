@@ -824,7 +824,7 @@ $('acList').addEventListener('click', e => { const b = e.target.closest('.row');
   map.setView(o.m.getLatLng(), Math.max(map.getZoom(), 11)); o.m.openPopup(); });
 async function loadTraffic(){
   const [la, lo] = CFG.center, r = CFG.trafficRadiusNm;
-  const feeds = (CFG.worker ? [{name:'Worker', url:() => `${CFG.worker}/adsb?lat=${la}&lon=${lo}&dist=${r}`}] : []).concat(CFG.adsbFeeds);
+  const feeds = CFG.worker ? [{name:'Worker', url:() => `${CFG.worker}/adsb?lat=${la}&lon=${lo}&dist=${r}`}] : CFG.adsbFeeds;
   const errs = [];
   for(let k = 0; k < feeds.length; k++){
     const i = (feedIx + k) % feeds.length, f = feeds[i];
@@ -835,8 +835,10 @@ async function loadTraffic(){
       $('acDiag').textContent = ''; drawTraffic(list); return;
     }catch(e){ errs.push(f.name + ': ' + e.message); }
   }
-  acFails++; pill('p-ac','bad','Traffic');
-  $('acDiag').textContent = errs.join(' · ');
+  // One missed poll is normal (free feeds rate-limit); keep the last list and say nothing until ~30 s of failures.
+  acFails++; if(acFails < 3) return;
+  pill('p-ac','bad','Traffic');
+  $('acDiag').textContent = 'Aircraft feed not responding · retrying (' + errs.join(' · ') + ')';
   if(!ac.size) $('acList').innerHTML = '<div class="empty">No aircraft feed reachable. Details above.</div>';
 }
 loadTraffic(); setInterval(loadTraffic, CFG.trafficPollMs);
