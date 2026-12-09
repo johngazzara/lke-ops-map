@@ -1,4 +1,4 @@
-# Downloads the Lakehurst base features from OpenStreetMap and saves them as a build artifact.
+# Downloads the Lakehurst base features from OpenStreetMap and prints them to the job log.
 # Read-only: it never changes the repository. Start it by hand from the Actions tab.
 name: Fetch base data
 on:
@@ -9,14 +9,18 @@ jobs:
   fetch:
     runs-on: ubuntu-latest
     steps:
-      - name: Query Overpass
+      - uses: actions/checkout@v4
+      - name: Download OpenStreetMap extract (main API, 4 tiles to stay under its size limit)
         run: |
-          Q='[out:json][timeout:120];(wr["landuse"="military"](39.98,-74.47,40.08,-74.28);wr["military"](39.98,-74.47,40.08,-74.28);way["aeroway"="runway"](39.98,-74.47,40.08,-74.28);nwr["aeroway"="control_tower"](39.98,-74.47,40.08,-74.28);nwr["man_made"="tower"]["tower:type"="aircraft_control"](39.98,-74.47,40.08,-74.28);way["railway"](around:3000,40.0320,-74.40106);way["highway"]["name"~"Pinehurst|New Egypt",i](39.95,-74.52,40.10,-74.30););out geom(39.94,-74.53,40.10,-74.26);'
-          for H in https://overpass-api.de https://overpass.kumi.systems https://overpass.private.coffee; do
-            if curl -sf --max-time 150 -A 'LKE-Ops-Map/1.0' --data-urlencode "data=$Q" "$H/api/interpreter" -o osm.json \
-               && python3 -c "import json;assert json.load(open('osm.json'))['elements']"; then echo "ok from $H"; break; fi
+          i=0
+          for BB in "-74.48,39.97,-74.375,40.03" "-74.375,39.97,-74.27,40.03" "-74.48,40.03,-74.375,40.09" "-74.375,40.03,-74.27,40.09"; do
+            i=$((i+1))
+            curl -sS --fail-with-body --max-time 180 -A 'LKE-Ops-Map/1.0 (github.com/johngazzara/lke-ops-map)' \
+              "https://api.openstreetmap.org/api/0.6/map?bbox=$BB" -o "t$i.osm" || { echo "tile $i failed"; head -c 400 "t$i.osm"; exit 1; }
+            ls -la "t$i.osm"
           done
-          python3 -c "import json;d=json.load(open('osm.json'));json.dump(d,open('lakehurst.json','w'),separators=(',',':'));print(len(d['elements']),'elements')"
+          python3 tools/osm_extract.py t1.osm t2.osm t3.osm t4.osm > lakehurst.json
+          ls -la lakehurst.json
       - name: Print data (gzip + base64) for retrieval from the log
         run: |
           echo "BEGIN-LAKEHURST-DATA"; gzip -9c lakehurst.json | base64 -w 0; echo; echo "END-LAKEHURST-DATA"

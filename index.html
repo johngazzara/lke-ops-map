@@ -212,18 +212,20 @@ const CFG = {
   // Facilities to highlight, drawn on top of everything in the base layer. Each is a line through its points.
   // Example: {name:'RALS', color:'#f472b6', width:6, pts:[[40.0300,-74.3500],[40.0350,-74.3400]]}
   sites: [],
-  // Labelled buildings and test sites. 672 is our building (the map centre). 355, EMALS and Steam Cats were
-  // placed from a marked-up screenshot; nudge the numbers if a label sits off its building.
+  // Labelled buildings and test sites. 672 is our building (the map centre). The others were placed from
+  // pinned satellite imagery, aligned to the mapped test tracks (about ±40 m).
   places: [
     {name:'672',        pos:[40.03200, -74.40106]},
-    {name:'355',        pos:[40.01969, -74.37325]},
-    {name:'EMALS',      pos:[40.01689, -74.38044]},
-    {name:'Steam Cats', pos:[40.01772, -74.37647]}
+    {name:'355',        pos:[40.01792, -74.37274]},
+    {name:'EMALS',      pos:[40.01580, -74.38032]},
+    {name:'Steam Cats', pos:[40.01668, -74.37833]}
   ],
   lakehurstWestLon: -74.465,                // fallback west edge if Pinehurst Road isn't in the map data
   pinehurstMaxLon: -74.40,                  // use only Pinehurst Road segments west of this (the base's west edge)
   // Parachute jump circle north of the tracks, for orientation. Position estimated from imagery.
-  jumpCircle: {center: [40.0357, -74.3710], radiusM: 480},
+  jumpCircle: {center: [40.03590, -74.37122], radiusM: 545},
+  ralsTower: [40.02338, -74.39432],
+  ralsSE: [40.01647, -74.37534],            // the mapped RALS line stops ~1 km short; extend it to the pavement end
   stations: ['KNEL','KWRI','KMJX','KBLM','KACY','KTTN'],
   primary: 'KWRI',
   trafficRadiusNm: 40,
@@ -633,14 +635,17 @@ async function loadBase(){
     const runways = (j.elements || []).filter(el => el.tags && el.tags.aeroway === 'runway' && el.geometry)
       .map(el => ({t: el.tags, ll: el.geometry.map(p => [p.lat, p.lon])})).filter(r => !r.ll.some(p => p[1] < -74.49));
     const rals = runways.length ? runways.reduce((a, r) => near(r.ll) < near(a.ll) ? r : a) : null;   // runway beside our building
+    if(rals && CFG.ralsSE){                                           // put the east end at the real pavement end
+      const e = rals.ll[0][1] > rals.ll[rals.ll.length-1][1] ? 0 : rals.ll.length - 1;
+      if(rals.ll[e][1] < CFG.ralsSE[1]) e === 0 ? rals.ll.unshift(CFG.ralsSE) : rals.ll.push(CFG.ralsSE);
+    }
     runways.forEach(r => {
       const isR = r === rals, col = isR ? '#22d3ee' : '#f8fafc';
       L.polyline(r.ll, {pane:'base', color:'#0a0e16', weight:isR ? 12 : 9, opacity:.7, interactive:false}).addTo(groups.base);
       L.polyline(r.ll, {pane:'base', color:col, weight:isR ? 6 : 4, interactive:false}).addTo(groups.base);
       if(isR){
         baseLbl(r.ll[0], 'RALS', col).addTo(groups.base);
-        const a = r.ll[0], b = r.ll[r.ll.length-1], mid = [(a[0]+b[0])/2 + .0012, (a[1]+b[1])/2];   // ~130 m north of centre
-        L.marker(mid, {pane:'base', interactive:false, icon:L.divIcon({className:'lbl-detail', iconSize:null, iconAnchor:[7,7],
+        L.marker(CFG.ralsTower, {pane:'base', interactive:false, icon:L.divIcon({className:'lbl-detail', iconSize:null, iconAnchor:[7,7],
           html:`<div style="display:flex;align-items:center;gap:5px;font:700 12px Inter,sans-serif;color:${col};text-shadow:0 0 3px #000,0 0 3px #000;white-space:nowrap">
             <svg width="14" height="14" viewBox="0 0 14 14"><path d="M5 13 6 5H4V2h6v3H8l1 8Z" fill="${col}" stroke="#0a0e16"/></svg>RALS Tower</div>`})}).addTo(groups.base);
       }
