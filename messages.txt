@@ -5,3 +5,4 @@
 # Edit this file on GitHub (pencil icon) and commit; the TV picks it up within about 15 minutes.
 
 # Example (remove the # to show it): Welcome to NAWCAD Lakehurst
+BREAKING: Vibe coded dashboard replaced with a better one
