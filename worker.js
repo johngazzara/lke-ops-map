@@ -1,5 +1,6 @@
 // Cloudflare Worker for the LKE Ops Map.
 //   /tiles/{z}/{x}/{y}.png?s=voyager|voyager_nolabels|dark_all -> CARTO basemap; the CARTO key is a Worker secret, never in the page
+//   /news                   -> latest USNI News headlines (from its RSS feed), cached 15 min
 //   /adsb?lat=&lon=&dist=   -> live aircraft (adsb.fi, then airplanes.live, then adsb.lol)
 //   /awc/metar|taf?ids=&format=json -> aviationweather.gov METAR / TAF (it blocks direct browser use)
 //
@@ -24,6 +25,7 @@ export default {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/tiles/')) return tiles(request, env, ctx, url);
     if (url.pathname === '/adsb') return adsb(request, url);
+    if (url.pathname === '/news') return news(request);
     if (url.pathname === '/awc/metar' || url.pathname === '/awc/taf') return awc(request, url, ctx);
     return new Response('Not found', { status: 404 });
   }
@@ -93,4 +95,27 @@ async function awc(request, url, ctx) {
     { headers: { 'User-Agent': 'LKE-Ops-Map/1.0 (github.com/johngazzara/lke-ops-map)' }, cf: { cacheTtl: 120, cacheEverything: true } });
   if (!res.ok) return new Response(JSON.stringify({ error: 'aviationweather.gov ' + res.status }), { status: 502, headers: cors });
   return new Response(res.body, { headers: cors });
+}
+
+// ---------- news ticker (USNI News RSS -> small JSON) ----------
+const NEWS_FEED = 'https://news.usni.org/feed';
+function decodeXml(t) {
+  return t.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/<[^>]+>/g, '')
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n)).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCharCode(parseInt(n, 16)))
+    .replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').trim();
+}
+async function news(request) {
+  const origin = request.headers.get('Origin') || 'null';
+  const cors = { 'Access-Control-Allow-Origin': ALLOWED_ORIGINS.includes(origin) ? origin : SITE, 'Vary': 'Origin',
+                 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=900' };
+  if (!ALLOWED_ORIGINS.includes(origin)) return new Response('Forbidden', { status: 403, headers: cors });
+  const res = await fetch(NEWS_FEED, { headers: { 'User-Agent': 'LKE-Ops-Map/1.0 (github.com/johngazzara/lke-ops-map)', 'Accept': 'application/rss+xml, text/xml' },
+                                       cf: { cacheTtl: 900, cacheEverything: true } });
+  if (!res.ok) return new Response(JSON.stringify({ items: [], error: 'feed ' + res.status }), { status: 502, headers: cors });
+  const xml = await res.text();
+  const items = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].slice(0, 20).map(m => ({
+    title: decodeXml((m[1].match(/<title>([\s\S]*?)<\/title>/) || [])[1] || ''),
+    date: decodeXml((m[1].match(/<pubDate>([\s\S]*?)<\/pubDate>/) || [])[1] || '')
+  })).filter(x => x.title);
+  return new Response(JSON.stringify({ source: 'USNI News', items }), { headers: cors });
 }

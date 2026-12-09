@@ -49,7 +49,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .hud{position:absolute;z-index:500;background:var(--panel);border:1px solid var(--line);border-radius:10px;backdrop-filter:blur(6px);box-shadow:0 6px 24px rgba(0,0,0,.35)}
 #top{top:12px;left:12px;padding:10px 14px;display:flex;gap:18px;align-items:center;flex-wrap:wrap;max-width:calc(100% - 24px)}
 #top h1{margin:0;font-size:17px;font-weight:700;letter-spacing:.2px}
-.clk{font:600 15px var(--mono)} .clk small{color:var(--dim);font-weight:400;margin-left:6px}
+.clk{font:700 18px var(--mono)} .clk small{color:var(--dim);font-weight:400;margin-left:6px}
 .pills{display:flex;gap:6px;flex-wrap:wrap}
 .pill{font-size:12px;padding:3px 8px;border-radius:99px;background:var(--pillbg);color:var(--dim);display:flex;gap:6px;align-items:center;white-space:nowrap}
 .pill i{width:7px;height:7px;border-radius:50%;background:#475569;display:inline-block}
@@ -57,6 +57,16 @@ button{font:inherit;color:inherit;cursor:pointer}
 #ltgBanner{top:70px;left:12px;padding:10px 14px;font-weight:700;display:none;border-color:var(--bolt);color:#111;background:var(--bolt)}
 #ltgBanner.red{background:var(--ifr);border-color:var(--ifr);color:#fff}
 
+#ticker[hidden]{display:none}
+#ticker{position:absolute;left:0;right:0;bottom:0;z-index:600;height:34px;display:flex;align-items:center;
+  background:var(--panel);border-top:1px solid var(--line);overflow:hidden}
+.tk-src{flex:none;height:100%;display:flex;align-items:center;padding:0 12px;background:#1d4ed8;color:#fff;font:700 13px Inter,sans-serif;letter-spacing:.3px}
+.tk-view{flex:1;overflow:hidden;height:100%;position:relative}
+.tk-track{position:absolute;top:0;left:0;height:100%;display:flex;align-items:center;white-space:nowrap;will-change:transform;
+  font:600 15px Inter,sans-serif;color:var(--ink);animation:tk linear infinite}
+.tk-track span{padding:0 18px}.tk-track i{color:#60a5fa;font-style:normal}
+@keyframes tk{from{transform:translate3d(0,0,0)}to{transform:translate3d(-50%,0,0)}}
+.has-ticker #layers{bottom:46px}.has-ticker .leaflet-bottom{bottom:34px}
 #layers{left:12px;bottom:12px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;width:300px}
 .tg{display:flex;flex-wrap:wrap;gap:6px}
 .tg button{border:1px solid var(--line);background:var(--btn);border-radius:8px;padding:6px 10px;font-size:13px;min-height:34px}
@@ -105,7 +115,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 <div id="map">
   <div id="top" class="hud">
     <h1>LKE Ops Map</h1>
-    <div class="clk" id="clk">--:--Z<small>--:-- local</small></div>
+    <div class="clk" id="clk">--:--</div>
     <div class="pills">
       <span class="pill wait" id="p-wx"><i></i>Wx</span>
       <span class="pill wait" id="p-rdr"><i></i>Radar</span>
@@ -114,6 +124,7 @@ button{font:inherit;color:inherit;cursor:pointer}
     </div>
   </div>
   <div id="ltgBanner" class="hud"></div>
+  <div id="ticker" hidden><span class="tk-src">USNI News</span><div class="tk-view"><div class="tk-track" id="tkTrack"></div></div></div>
   <button id="sideTab" class="hud" aria-label="Hide or show the weather panel" title="Weather panel">›</button>
   <div id="zoomNote" class="hud" style="display:none;top:70px;left:50%;transform:translateX(-50%);padding:8px 14px;font-weight:600"></div>
 
@@ -130,7 +141,7 @@ button{font:inherit;color:inherit;cursor:pointer}
       <button data-l="wind" aria-pressed="false">Wind</button>
     </div>
     <div class="tg seg" id="basemap" role="group" aria-label="Map style">
-      <button data-b="dark">Dark</button><button data-b="light">Light</button><button data-b="sat">Satellite</button>
+      <button data-b="sat">Satellite</button><button data-b="dark">Dark</button><button data-b="light">Light</button>
     </div>
     <div class="loop">
       <button id="play" aria-label="Play or pause radar loop">▶</button>
@@ -463,8 +474,7 @@ setSide(!!store.get('sideOff', false));
 
 /* ======================== CLOCK ======================== */
 function tick(){ const d = new Date();
-  $('clk').firstChild.textContent = d.toISOString().slice(11,16)+'Z';
-  $('clk').lastChild.textContent = d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', hour12:false})+' local'; }
+  $('clk').textContent = String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'); }
 tick(); setInterval(tick, 1000);
 
 /* ======================== RADAR LOOP ========================
@@ -991,6 +1001,22 @@ async function loadBase(){
   });
 }
 loadBase(); setInterval(loadBase, 24*3600e3);
+
+/* ======================== NEWS TICKER (USNI News via the Worker) ========================
+   One CSS animation moves the strip (cheap on TVs). The list is written twice so the loop is seamless. */
+async function loadNews(){
+  try{
+    const j = await getJSON(`${CFG.worker}/news`, {}, 20000);
+    const items = (j.items || []).slice(0, 15).filter(x => x && x.title);
+    if(!items.length) throw new Error('no items');
+    const html = items.map(x => `<span>${esc(x.title)}</span><i>•</i>`).join('');
+    const tr = $('tkTrack'); tr.innerHTML = html + html;
+    $('ticker').hidden = false; document.body.classList.add('has-ticker');
+    const pxPerSec = LITE ? 55 : 70;                                   // reading speed
+    tr.style.animationDuration = Math.max(30, (tr.scrollWidth / 2) / pxPerSec) + 's';
+  }catch(e){ console.warn('news unavailable', e); }
+}
+if(CFG.worker){ loadNews(); setInterval(loadNews, 15*60e3); }
 
 /* ======================== NWS ALERTS ======================== */
 async function loadAlerts(){
