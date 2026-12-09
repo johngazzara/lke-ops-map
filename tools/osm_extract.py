@@ -19,7 +19,7 @@ for path in sys.argv[1:]:
                              {t.get('k'): t.get('v') for t in r.findall('tag')})
 
 # Named places to label on the map (hangars, eatery, numbered buildings).
-LABEL_RE = re.compile(r'^(Hangar (Number )?\d+|333 Eatery|Building \d+)$', re.I)
+LABEL_RE = re.compile(r'^(Hangar (Number )?\d+|333 Eatery|Building \d+)$|hindenburg|gate', re.I)
 
 def geom(refs):
     return [{'lat': nodes[r][0], 'lon': nodes[r][1]} for r in refs if r in nodes]
@@ -58,7 +58,7 @@ for wid, (refs, t) in ways.items():
         c = {'lat': sum(p['lat'] for p in g) / len(g), 'lon': sum(p['lon'] for p in g) / len(g)}
         out.append({'type': 'node', 'id': int(wid), 'tags': t, **c})
 for nid, (lat, lon, t) in nodes.items():
-    if LABEL_RE.search(t.get('name', '')):
+    if LABEL_RE.search(t.get('name', '') + ' ' + t.get('inscription', '')[:80]) or t.get('military') == 'checkpoint':
         out.append({'type': 'node', 'id': int(nid), 'tags': dict(t, _named='1'), 'lat': lat, 'lon': lon})
         continue
     if is_tower(t):
