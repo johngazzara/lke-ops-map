@@ -3,6 +3,8 @@
 //   /news                   -> latest USNI News headlines (from its RSS feed), cached 15 min
 //   /submit (POST)          -> add a ticker headline from submit.html (needs the SUBMIT_CODE secret); kept 24 h in KV
 //   /headlines              -> current submitted headlines
+//   /photo (POST)           -> add a photo from submit.html (passcode in X-Code); kept 24 h in KV
+//   /photos, /photo/<id>    -> list of current photos, and one photo's image
 //   /adsb?lat=&lon=&dist=   -> live aircraft (adsb.fi, then airplanes.live, then adsb.lol)
 //   /awc/metar|taf?ids=&format=json -> aviationweather.gov METAR / TAF (it blocks direct browser use)
 //
@@ -30,6 +32,9 @@ export default {
     if (url.pathname === '/news') return news(request);
     if (url.pathname === '/submit') return submit(request, env);
     if (url.pathname === '/headlines') return headlines(request, env, ctx);
+    if (url.pathname === '/photo') return photoUpload(request, env);
+    if (url.pathname === '/photos') return photoList(request, env, ctx);
+    if (url.pathname.startsWith('/photo/')) return photoGet(request, env, url);
     if (url.pathname === '/awc/metar' || url.pathname === '/awc/taf') return awc(request, url, ctx);
     return new Response('Not found', { status: 404 });
   }
@@ -169,4 +174,59 @@ async function headlines(request, env, ctx) {
   const body = JSON.stringify({ items });
   ctx.waitUntil(cache.put(key, new Response(body, { headers: { 'Cache-Control': 'public, max-age=60' } })));
   return new Response(body, { headers: c.headers });
+}
+
+// ---------- submitted photos (submit.html -> KV, 24 h; shown in the side panel) ----------
+const MAX_PHOTO = 900 * 1024;
+function imageType(b) {                                       // trust the bytes, not the header
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return 'image/png';
+  if (b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45) return 'image/webp';
+  return null;
+}
+async function photoUpload(request, env) {
+  const c = corsFor(request, { 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, X-Code, X-Caption', 'Cache-Control': 'no-store' });
+  if (request.method === 'OPTIONS') return new Response(null, { status: c.ok ? 204 : 403, headers: c.headers });
+  if (!c.ok) return jres({ error: 'Forbidden' }, 403, c.headers);
+  if (request.method !== 'POST') return jres({ error: 'Use POST' }, 405, c.headers);
+  if (!env.HEADLINES || !env.SUBMIT_CODE) return jres({ error: 'Submissions are not set up yet.' }, 503, c.headers);
+  if (!sameText(String(request.headers.get('X-Code') || ''), env.SUBMIT_CODE)) return jres({ error: 'Wrong passcode.' }, 401, c.headers);
+  const len = Number(request.headers.get('Content-Length') || 0);
+  if (len > MAX_PHOTO) return jres({ error: 'Photo is too large.' }, 413, c.headers);
+  const buf = new Uint8Array(await request.arrayBuffer());
+  if (buf.length > MAX_PHOTO || buf.length < 100) return jres({ error: 'Photo is too large or empty.' }, 413, c.headers);
+  const type = imageType(buf);
+  if (!type) return jres({ error: 'Only JPEG, PNG or WebP photos.' }, 415, c.headers);
+  let caption = ''; try { caption = decodeURIComponent(request.headers.get('X-Caption') || ''); } catch (e) {}
+  caption = caption.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown', rk = 'rl:' + ip;
+  const n = Number(await env.HEADLINES.get(rk)) || 0;
+  if (n >= PER_HOUR) return jres({ error: 'Too many submissions. Try again later.' }, 429, c.headers);
+  await env.HEADLINES.put(rk, String(n + 1), { expirationTtl: 3600 });
+  const t = Date.now(), id = `${t}-${Math.random().toString(36).slice(2, 8)}`;
+  await env.HEADLINES.put('p:' + id, buf, { expirationTtl: HEADLINE_TTL, metadata: { t, type, caption } });
+  return jres({ ok: true, id }, 200, c.headers);
+}
+async function photoList(request, env, ctx) {
+  const c = corsFor(request, { 'Cache-Control': 'public, max-age=60' });
+  if (!c.ok) return jres({ error: 'Forbidden' }, 403, c.headers);
+  if (!env.HEADLINES) return jres({ items: [] }, 200, c.headers);
+  const cache = caches.default, key = new Request('https://photo-cache/list-v1');
+  const hit = await cache.match(key);
+  if (hit) return new Response(hit.body, { headers: c.headers });
+  const list = await env.HEADLINES.list({ prefix: 'p:', limit: 30 });
+  const items = list.keys.filter(k => k.metadata && Date.now() - k.metadata.t < HEADLINE_TTL * 1000)
+    .map(k => ({ id: k.name.slice(2), caption: k.metadata.caption || '', t: k.metadata.t })).sort((a, b) => a.t - b.t);
+  const body = JSON.stringify({ items });
+  ctx.waitUntil(cache.put(key, new Response(body, { headers: { 'Cache-Control': 'public, max-age=60' } })));
+  return new Response(body, { headers: c.headers });
+}
+async function photoGet(request, env, url) {
+  const ref = request.headers.get('Referer') || '';
+  if (!ref.startsWith(SITE + '/')) return new Response('Forbidden', { status: 403 });   // only shown on our own pages
+  const id = url.pathname.slice(7);
+  if (!/^\d{10,16}-[a-z0-9]{1,8}$/.test(id) || !env.HEADLINES) return new Response('Not found', { status: 404 });
+  const r = await env.HEADLINES.getWithMetadata('p:' + id, 'arrayBuffer');
+  if (!r.value) return new Response('Not found', { status: 404 });
+  return new Response(r.value, { headers: { 'Content-Type': (r.metadata && r.metadata.type) || 'image/jpeg', 'Cache-Control': 'public, max-age=86400' } });
 }

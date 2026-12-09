@@ -238,11 +238,15 @@ details.rawd{margin-top:4px}
 .ltgRow{display:flex;gap:14px;align-items:baseline;flex-wrap:wrap;font-size:11px;color:var(--dim)}
 .ltgRow b{font:700 18px var(--mono);color:var(--ink);margin-right:3px}
 .ltgRow .near{margin-left:auto;font-size:12px;color:var(--ink)}
-#trafficSec{flex:1;min-height:0;display:flex;flex-direction:column}
+#trafficSec{flex:1;min-height:0;display:flex;flex-direction:column}#trafficSec[hidden]{display:none}
 #acList{flex:1;min-height:0;overflow:hidden}
 .row{padding:5px 2px;gap:8px}
 .row small{display:inline;margin-left:6px}
 .alert{padding:6px 9px;margin-bottom:4px}
+#photoSec{flex:1;min-height:0;display:flex;flex-direction:column}#photoSec[hidden]{display:none}
+.phc{flex:1;min-height:0;margin:0;padding:6px;display:flex;flex-direction:column;gap:6px}
+.phc img{flex:1;min-height:0;width:100%;object-fit:contain;border-radius:6px;background:#000}
+.phc figcaption{font-weight:600;font-size:14px;text-align:center}.phc figcaption:empty{display:none}
 .fc{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;padding:7px 6px;text-align:center}
 .fc div{display:flex;flex-direction:column;align-items:center;gap:1px;font-size:11px;color:var(--dim);line-height:1.2}
 .fc .d{font-weight:700;color:var(--ink)}
@@ -272,6 +276,11 @@ details.rawd{margin-top:4px}
     <h2><span>Traffic · nearest first</span><span id="acCount"></span></h2>
     <div id="acDiag" style="font-size:11px;color:var(--dim);margin:-4px 0 6px"></div>
     <div class="list" id="acList"><div class="empty">Waiting for ADS-B…</div></div>
+  </section>
+
+  <section class="sec" id="photoSec" hidden>
+    <h2><span>Photos</span><span id="phCount"></span></h2>
+    <figure class="card phc"><img id="phImg" alt=""><figcaption id="phCap"></figcaption></figure>
   </section>
 
   <section class="sec" id="notamSec" hidden>
@@ -1081,6 +1090,27 @@ async function loadNews(){
   }catch(e){ console.warn('news unavailable', e); }
 }
 if(CFG.worker){ loadNews(); setInterval(loadNews, 15*60e3); }
+
+/* ======================== SUBMITTED PHOTOS (replace the aircraft list while there are any) ======================== */
+let photos = [], phIx = 0, phT = null;
+function showPhoto(){
+  if(!photos.length) return;
+  phIx = phIx % photos.length;
+  const p = photos[phIx];
+  $('phImg').src = `${CFG.worker}/photo/${encodeURIComponent(p.id)}`;     // one image element, reused
+  $('phCap').textContent = p.caption || '';
+  $('phCount').textContent = photos.length > 1 ? `${phIx + 1} / ${photos.length}` : '';
+  phIx++;
+}
+async function loadPhotos(){
+  try{ photos = ((await getJSON(`${CFG.worker}/photos`, {}, 15000)).items || []); }catch(e){ return; }
+  const on = photos.length > 0;
+  $('photoSec').hidden = !on; $('trafficSec').hidden = on;
+  clearInterval(phT);
+  if(on){ showPhoto(); phT = setInterval(showPhoto, (LITE ? 30 : 20) * 1000); }
+  else $('phImg').removeAttribute('src');
+}
+if(CFG.worker){ loadPhotos(); setInterval(loadPhotos, 5*60e3); }
 
 /* ======================== 7-DAY FORECAST (Open-Meteo, hourly refresh) ======================== */
 // Simple weather glyphs drawn in SVG (WMO weather codes from Open-Meteo).
