@@ -31,7 +31,9 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1
 .lbl-jcts{display:none}#map[data-z="15"] .lbl-jcts,#map[data-z="16"] .lbl-jcts,#map[data-z="17"] .lbl-jcts,#map[data-z="18"] .lbl-jcts{display:block}
 .t-short{display:none}.z-lo .t-short{display:inline}.z-lo .t-full{display:none}
 #map[data-z="10"] .lbl-major,#map[data-z="9"] .lbl-major,#map[data-z="8"] .lbl-major,#map[data-z="7"] .lbl-major{display:none}
-.base-dark{filter:invert(1) hue-rotate(180deg) brightness(.95) contrast(.9) saturate(.7)}
+/* Dark map = light map inverted. brightness() lifts it, contrast() below 1 raises the darkest areas toward
+   a charcoal grey instead of black. Tweak these two numbers to taste. */
+.base-dark{filter:invert(1) hue-rotate(180deg) brightness(1.3) contrast(.72) saturate(.85)}
 .osm-dark{filter:invert(1) hue-rotate(180deg) brightness(.8) contrast(.9) saturate(.4)}
 button{font:inherit;color:inherit;cursor:pointer}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
