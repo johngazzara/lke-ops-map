@@ -1,5 +1,5 @@
 // Cloudflare Worker for the LKE Ops Map.
-//   /tiles/{z}/{x}/{y}.png  -> CARTO dark basemap; the CARTO key is a Worker secret, never in the page
+//   /tiles/{z}/{x}/{y}.png?s=voyager|dark_all -> CARTO basemap; the CARTO key is a Worker secret, never in the page
 //   /adsb?lat=&lon=&dist=   -> live aircraft (adsb.fi, then airplanes.live, then adsb.lol)
 //
 // Setup (free plan is plenty):
@@ -36,14 +36,16 @@ async function tiles(request, env, ctx, url) {
   const m = url.pathname.match(/^\/tiles\/(\d{1,2})\/(\d+)\/(\d+)(@2x)?\.png$/);
   if (!m || Number(m[1]) > 18) return new Response('Bad tile', { status: 400 });
   if (!env.CARTO_KEY) return new Response('CARTO_KEY secret not set', { status: 500 });
+  const STYLES = ['voyager', 'dark_all', 'light_all'];
+  const style = STYLES.includes(url.searchParams.get('s')) ? url.searchParams.get('s') : 'voyager';
 
   const cache = caches.default;
-  const cacheKey = new Request(`https://tile-cache/${m[1]}/${m[2]}/${m[3]}${m[4] || ''}.png`);
+  const cacheKey = new Request(`https://tile-cache/${style}/${m[1]}/${m[2]}/${m[3]}${m[4] || ''}.png`);
   let res = await cache.match(cacheKey);
   if (!res) {
     // Sent as coming from SITE so a CARTO key restricted to that host still works from the Worker.
     const upstream = await fetch(
-      `https://basemaps.cartocdn.com/rastertiles/dark_all/${m[1]}/${m[2]}/${m[3]}${m[4] || ''}.png?key=${env.CARTO_KEY}`,
+      `https://basemaps.cartocdn.com/rastertiles/${style}/${m[1]}/${m[2]}/${m[3]}${m[4] || ''}.png?key=${env.CARTO_KEY}`,
       { headers: { 'Referer': SITE + '/', 'Origin': SITE } });
     if (!upstream.ok) return new Response('Upstream ' + upstream.status, { status: 502 });
     res = new Response(upstream.body, {

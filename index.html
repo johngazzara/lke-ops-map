@@ -20,6 +20,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1
 #map{position:relative;background:#0a0e16}
 .leaflet-container{background:#0a0e16;font:inherit}
 .rdr-blur{filter:blur(3px)}
+.base-dark{filter:brightness(1.7) contrast(1.05)}
 .osm-dark{filter:invert(1) hue-rotate(180deg) brightness(.8) contrast(.9) saturate(.4)}
 button{font:inherit;color:inherit;cursor:pointer}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -91,6 +92,7 @@ button{font:inherit;color:inherit;cursor:pointer}
       <button data-l="lightning" aria-pressed="true">Lightning</button>
       <button data-l="alerts" aria-pressed="true">NWS alerts</button>
       <button data-l="rings" aria-pressed="true">Range rings</button>
+      <button data-l="dark" aria-pressed="false">Dark map</button>
     </div>
     <div class="loop">
       <button id="play" aria-label="Play or pause radar loop">▶</button>
@@ -249,18 +251,24 @@ async function getJSON(url, opt, ms = 8000){
 /* ======================== MAP ======================== */
 const map = L.map('map', {zoomControl:false, attributionControl:true, preferCanvas:false}).setView(CFG.center, CFG.zoom);
 L.control.zoom({position:'topright'}).addTo(map);
+// The floating panels sit inside the map: keep their clicks, taps and scrolls from reaching it.
+['top','layers','ltgBanner'].forEach(id => { L.DomEvent.disableClickPropagation($(id)); L.DomEvent.disableScrollPropagation($(id)); });
 // Return to the home view after 60 s without anyone touching the map (it lives on a TV).
 let idleT = null;
 const goHome = () => { map.closePopup(); map.setView(CFG.center, CFG.zoom); };
 ['mousedown','touchstart','wheel','keydown'].forEach(ev => document.addEventListener(ev, () => { clearTimeout(idleT); idleT = setTimeout(goHome, 60e3); }, {passive:true}));
 const ATTR = ' · Radar: <a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer</a> · ADS-B: adsb.lol / airplanes.live / adsb.fi · Wx: NWS AWC · Lightning: Blitzortung.org';
-if(CFG.worker){
-  L.tileLayer(`${CFG.worker}/tiles/{z}/{x}/{y}{r}.png`, {
-    maxZoom:18, attribution:'© OpenStreetMap contributors, © CARTO' + ATTR }).addTo(map);
-}else{
-  // No key yet: plain OpenStreetMap tiles, darkened with a CSS filter so the page still works.
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:18, className:'osm-dark',
-    attribution:'© OpenStreetMap contributors' + ATTR }).addTo(map);
+let baseLayer = null;
+function setBase(dark){
+  if(baseLayer) map.removeLayer(baseLayer);
+  baseLayer = CFG.worker
+    // CARTO through the Worker: Voyager (light, blue water, clear labels) or Dark Matter, brightened.
+    ? L.tileLayer(`${CFG.worker}/tiles/{z}/{x}/{y}{r}.png?s=${dark ? 'dark_all' : 'voyager'}`, {maxZoom:18, className: dark ? 'base-dark' : '',
+        attribution:'© OpenStreetMap contributors, © CARTO' + ATTR})
+    // No Worker: plain OpenStreetMap tiles (darkened by CSS for the dark option).
+    : L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:18, className: dark ? 'osm-dark' : '',
+        attribution:'© OpenStreetMap contributors' + ATTR});
+  baseLayer.addTo(map); baseLayer.bringToBack();
 }
 map.createPane('radar').style.zIndex = 350;
 map.createPane('wx').style.zIndex = 420;
@@ -277,7 +285,8 @@ Object.values(groups).forEach(g => g.addTo(map));
 L.circleMarker(CFG.center, {radius:5, color:'#fff', weight:2, fillColor:'#0ea5e9', fillOpacity:1, interactive:false}).addTo(groups.rings);
 
 /* ======================== LAYER TOGGLES ======================== */
-const state = store.get('layers', {radar:true,traffic:true,labels:true,trails:true,lightning:true,alerts:true,rings:true});
+const state = Object.assign({radar:true,traffic:true,labels:true,trails:true,lightning:true,alerts:true,rings:true,dark:false}, store.get('layers', {}));
+let baseDark = null;
 function applyLayers(){
   document.querySelectorAll('#toggles button').forEach(b => b.setAttribute('aria-pressed', !!state[b.dataset.l]));
   ['radar','traffic','trails','lightning','alerts','rings'].forEach(k => {
@@ -285,6 +294,7 @@ function applyLayers(){
   });
   if(!state.traffic && map.hasLayer(groups.trails)) map.removeLayer(groups.trails);
   $('map').classList.toggle('hide-lbl', !state.labels);
+  if(baseDark !== !!state.dark){ baseDark = !!state.dark; setBase(baseDark); }
 }
 $('toggles').addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; state[b.dataset.l] = !state[b.dataset.l]; store.set('layers', state); applyLayers(); });
 applyLayers();
@@ -427,11 +437,53 @@ loadWx(); setInterval(loadWx, CFG.wxPollMs);
 /* ======================== TRAFFIC (ADS-B) ======================== */
 const altColor = a => { if(a === 'ground') return '#94a3b8'; const x = Math.max(0, Math.min(1, (a||0)/40000)); return `hsl(${30 + x*250},90%,60%)`; };
 $('altLegend').innerHTML = Array.from({length:9}, (_,i) => `<span style="background:${i===0?'#94a3b8':altColor(i*5000)}"></span>`).join('');
-const planeSvg = (col, mil) => `<svg width="26" height="26" viewBox="-13 -13 26 26"><path d="M0-11 1.6-4 9.5 1v2.2L1.6 1 1.2 7l2.8 2.2V11L0 9.8-4 11V9.2L-1.2 7-1.6 1-9.5 3.2V1L-1.6-4Z" fill="${col}" stroke="${mil?'#fbbf24':'#0a0e16'}" stroke-width="${mil?1.6:1}"/></svg>`;
+/* Aircraft silhouettes, all drawn nose-up in a -13..13 box. Picked from the ADS-B emitter category
+   (A1 light … A7 rotorcraft, B1 glider, B2 balloon, B6 UAV, C ground) and the ICAO type code. */
+const SHAPES = {
+  jet:      {s:26, d:'M0-11 1.6-4 9.5 1v2.2L1.6 1 1.2 7l2.8 2.2V11L0 9.8-4 11V9.2L-1.2 7-1.6 1-9.5 3.2V1L-1.6-4Z'},
+  heavy:    {s:34, d:'M0-12 2.2-4.5 11.5 1.5v2.4L2.2 1.6 1.7 7.5l3.4 2.4V12L0 10.6-5.1 12V9.9l3.4-2.4-.5-5.9-9.3 2.3V1.5L-2.2-4.5Z M5.5-.6h1.6v2.4H5.5Z M8.4 1h1.4v2H8.4Z M-7.1-.6h1.6v2.4h-1.6Z M-9.8 1h1.4v2h-1.4Z'},
+  turboprop:{s:28, d:'M0-11 1.3-8.5 1.3-3 11.5-2.6v2.2L1.3 0 .9 6.5 4.5 8v1.8h-9V8L-.9 6.5-1.3 0-11.5-.4v-2.2L-1.3-3l0-5.5Z M3.6-6h1.8v4.5H3.6Z M-5.4-6h1.8v4.5h-1.8Z'},
+  light:    {s:22, d:'M0-10 1.1-8 1.1-3.2 11-2.8v2L1.1-.6.8 6 3.8 7.4V9h-7.6V7.4L-.8 6-1.1-.6-11-.8v-2l9.9-.4L-1.1-8Z'},
+  fighter:  {s:28, d:'M0-12 1.6-6 2.2-2 10 5.5V7.5L2.2 5.5 1.8 8.5 4.5 10.5V12H-4.5V10.5L-1.8 8.5-2.2 5.5-10 7.5V5.5L-2.2-2-1.6-6Z'},
+  glider:   {s:28, d:'M0-9 .8-6 .8-3 12.5-2.6v1.4L.8-1.2.5 7.5 3 8.6V10H-3V8.6L-.5 7.5-.8-1.2-12.5-1.2v-1.4L-.8-3-.8-6Z'},
+  heli:     {s:28, heli:true},
+  uav:      {s:20, d:'M-1.6-1.6h3.2v3.2h-3.2Z M-1 0-7-6M1 0 7-6M-1 0-7 6M1 0 7 6', uav:true},
+  balloon:  {s:22, balloon:true},
+  ground:   {s:14, d:'M-4-5h8v10h-8Z'}
+};
+const HELI = /^(H\d|EC\d|EH|AS3|AS5|AS6|B06|B05|B2|B4|B07|B412|R22|R44|R66|S76|S92|S61|A109|A119|A139|A169|A189|AW|MI\d|UH|CH|AH|MH|HH|SH|V22|NH90|BK17|EXPL|LYNX|ALO)/;
+const FIGHTER = /^(F1[4568]|F2[22]|F35|FA18|F18|A10|AV8|EF18|T38|T45|T7|EUFI|TOR|RFAL|HAWK)/;
+const HEAVY = /^(B74|B77|B78|B76|A33|A34|A35|A38|MD11|DC10|C17|C5|KC10|K35|KC46|E3|E6|E767|B52|IL76|A400|A124|AN12)/;
+const TPROP = /^(C130|C30J|C2|E2|DH8|AT4|AT7|SF34|SB20|BE20|BE30|B350|BE9|BE99|PC12|PC24|C208|C12|KODI|P3|JS3|D328|SW4|E120|L410|DHC6|C27J|CN35)/;
+const LIGHT = /^(C1[0-9]\d|C2[0-1]\d|P28|PA\d|SR2|BE3|BE35|BE36|DA4|DA2|M20|C150|C152|RV\d|AA5|GLAS|LJ|TBM|P46|PA46)/;
+function acKind(a){
+  const c = a.category || '', t = (a.t || '').toUpperCase();
+  if(c[0] === 'C') return 'ground';
+  if(c === 'B6') return 'uav';
+  if(c === 'B2') return 'balloon';
+  if(c === 'B1') return 'glider';
+  if(c === 'A7' || HELI.test(t)) return 'heli';
+  if(c === 'A6' || FIGHTER.test(t)) return 'fighter';
+  if(c === 'A5' || HEAVY.test(t)) return 'heavy';
+  if(TPROP.test(t)) return 'turboprop';
+  if(c === 'A1' || LIGHT.test(t)) return 'light';
+  return 'jet';
+}
+const KIND_NAME = {jet:'Jet', heavy:'Heavy jet', turboprop:'Turboprop', light:'Light aircraft', fighter:'Fighter / trainer', glider:'Glider', heli:'Helicopter', uav:'Drone', balloon:'Balloon', ground:'Ground vehicle'};
+function planeSvg(kind, col, mil){
+  const sh = SHAPES[kind], n = sh.s, st = mil ? '#fbbf24' : '#0a0e16', sw = mil ? 1.6 : 1;
+  let body;
+  if(sh.heli) body = `<circle r="10.5" fill="none" stroke="${col}" stroke-width="1.2" stroke-dasharray="3 2" opacity=".8"/>
+    <ellipse cy="-1.5" rx="3.6" ry="5" fill="${col}" stroke="${st}" stroke-width="${sw}"/><path d="M-.8 3h1.6v8h-1.6Z M-3 10h6v1.4h-6Z" fill="${col}" stroke="${st}" stroke-width=".8"/>`;
+  else if(sh.balloon) body = `<circle cy="-3" r="7.5" fill="${col}" stroke="${st}" stroke-width="${sw}"/><path d="M-2 7h4v3.5h-4Z" fill="${col}" stroke="${st}"/>`;
+  else if(sh.uav) body = `<path d="M-1 0-7-6M1 0 7-6M-1 0-7 6M1 0 7 6" stroke="${col}" stroke-width="2"/><circle cx="-7" cy="-6" r="2.4" fill="${col}" stroke="${st}" stroke-width=".8"/><circle cx="7" cy="-6" r="2.4" fill="${col}" stroke="${st}" stroke-width=".8"/><circle cx="-7" cy="6" r="2.4" fill="${col}" stroke="${st}" stroke-width=".8"/><circle cx="7" cy="6" r="2.4" fill="${col}" stroke="${st}" stroke-width=".8"/><rect x="-2" y="-2" width="4" height="4" fill="${col}" stroke="${st}" stroke-width=".8"/>`;
+  else body = `<path d="${sh.d}" fill="${col}" stroke="${st}" stroke-width="${sw}" stroke-linejoin="round"/>`;
+  return `<svg width="${n}" height="${n}" viewBox="-13 -13 26 26">${body}</svg>`;
+}
 const ac = new Map(); let feedIx = 0, acFails = 0, focusHex = null;
 function acPopup(a){
   const alt = a.alt_baro === 'ground' ? 'Ground' : (a.alt_baro ?? '--').toLocaleString()+' ft';
-  const rows = [['Type', a.t], ['Reg', a.r], ['Altitude', alt], ['Speed', a.gs!=null? Math.round(a.gs)+' kt':'--'],
+  const rows = [['Type', (a.t ? a.t + ' · ' : '') + KIND_NAME[a._kind || 'jet']], ['Reg', a.r], ['Altitude', alt], ['Speed', a.gs!=null? Math.round(a.gs)+' kt':'--'],
     ['Heading', a.track!=null? Math.round(a.track)+'°':'--'], ['V/S', a.baro_rate!=null? a.baro_rate+' fpm':'--'], ['Squawk', a.squawk], ['Range', a._d.toFixed(1)+' nm '+compass(a._b)]];
   return `<div class="pop"><h4>${esc((a.flight||'').trim() || a.hex)}${(a.dbFlags&1)?' <span class="mil">MIL</span>':''}</h4><table>${rows.map(([k,v]) => `<tr><td>${k}</td><td>${esc(v??'--')}</td></tr>`).join('')}</table>
     <a href="https://globe.adsb.fi/?icao=${esc(a.hex)}" target="_blank" rel="noopener" style="color:#60a5fa">Open track ↗</a></div>`;
@@ -444,9 +496,10 @@ function drawTraffic(list){
     const mil = (a.dbFlags & 1) === 1, emer = /^(7500|7600|7700)$/.test(a.squawk||'');
     const col = emer ? '#ef4444' : altColor(a.alt_baro);
     const alt = a.alt_baro === 'ground' ? 'GND' : a.alt_baro != null ? String(Math.round(a.alt_baro/100)).padStart(3,'0') : '---';
-    const html = `<div style="transform:rotate(${a.track||0}deg);width:26px;height:26px">${planeSvg(col, mil)}</div>
-      <div class="ac-lbl ${emer?'emer':mil?'mil':''}">${esc((a.flight||'').trim() || a.hex.toUpperCase())}<small>${alt} ${a.gs!=null?Math.round(a.gs):''} ${esc(a.t||'')}</small></div>`;
-    const icon = L.divIcon({className:'ac', html, iconSize:[26,26], iconAnchor:[13,13]});
+    const kind = acKind(a), n = SHAPES[kind].s; a._kind = kind;
+    const html = `<div style="transform:rotate(${kind==='balloon'||kind==='ground' ? 0 : (a.track||0)}deg);width:${n}px;height:${n}px">${planeSvg(kind, col, mil)}</div>
+      <div class="ac-lbl ${emer?'emer':mil?'mil':''}" style="left:${n/2+6}px">${esc((a.flight||'').trim() || a.hex.toUpperCase())}<small>${alt} ${a.gs!=null?Math.round(a.gs):''} ${esc(a.t||'')}</small></div>`;
+    const icon = L.divIcon({className:'ac', html, iconSize:[n,n], iconAnchor:[n/2,n/2]});
     let o = ac.get(a.hex);
     if(!o){ o = {m: L.marker([a.lat,a.lon], {icon, pane:'air'}).addTo(groups.traffic).bindPopup(''), trail: [], line: L.polyline([], {color:col, weight:1.5, opacity:.55, interactive:false}).addTo(groups.trails)}; ac.set(a.hex, o); }
     else { o.m.setLatLng([a.lat,a.lon]); o.m.setIcon(icon); }
