@@ -680,7 +680,7 @@ function renderStnCard(){
       <div class="gauges">
         ${gauge('Visibility', vis == null ? '--' : (vis >= 10 ? '10+' : vis) + ' sm', v/10, catCol(v, null))}
         ${gauge('Ceiling', ceil == null ? 'None' : ceil.toLocaleString() + ' ft', ceil == null ? 1 : ceil/5000, catCol(10, ceil))}
-        ${gauge('Temp − dew spread', spread == null ? '--' : spread.toFixed(0) + '°C' + (spread <= 2 ? ' fog risk' : ''), spread == null ? 0 : spread/10, spreadCol)}
+        ${gauge('Temp − dew spread', spread == null ? '--' : (spread * 9 / 5).toFixed(0) + '°F' + (spread <= 2 ? ' fog risk' : ''), spread == null ? 0 : spread/10, spreadCol)}
         <div class="g"><div class="lbl"><span>Temp ${esc(f(m.temp))}</span><span>Alt <b>${esc(altIn)}</b></span></div></div>
       </div>
     </div>
