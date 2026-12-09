@@ -38,7 +38,7 @@ async function tiles(request, env, ctx, url) {
   const m = url.pathname.match(/^\/tiles\/(\d{1,2})\/(\d+)\/(\d+)(@2x)?\.png$/);
   if (!m || Number(m[1]) > 18) return new Response('Bad tile', { status: 400 });
   if (!env.CARTO_KEY) return new Response('CARTO_KEY secret not set', { status: 500 });
-  const STYLES = ['voyager', 'voyager_nolabels', 'dark_all', 'light_all'];
+  const STYLES = ['voyager', 'voyager_nolabels', 'dark_all', 'dark_nolabels', 'light_all'];
   const style = STYLES.includes(url.searchParams.get('s')) ? url.searchParams.get('s') : 'voyager';
 
   const cache = caches.default;

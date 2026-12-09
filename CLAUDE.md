@@ -42,6 +42,9 @@ Auto-reload when a new version is published, lightning stand-down timer (30 min 
 TFR/airspace overlay, NOTAMs (`CFG.notamUrl`). Building 562 needs coordinates from the user.
 
 ## Done for 24/7 use
+TV lite mode (`LITE`): auto on Tizen/webOS/Xibo user agents, or `?tv=1` (`?tv=0` off). One radar frame, no CSS
+filters/blur/shadows, CARTO dark tiles instead of the inverted filter, no wind grid, 10 s traffic poll, reload every 4 h.
+Sidebar can be hidden with the tab on the map's right edge (remembered per browser).
 `KEEP` block: nightly reload 03:30, reload if aircraft and weather both stop updating for 15 min, reload if JS heap > 70%.
 Controls/cursor auto-hide after 5 s idle; map returns to the 10 mi home view after 60 s; auto zoom-out to 20 mi for
 lightning or aircraft below 10,000 ft (`CFG.autoZoom`). Tile layers use keepBuffer:1; traffic radius 25 nm.

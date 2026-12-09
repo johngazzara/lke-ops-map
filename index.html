@@ -61,8 +61,12 @@ button{font:inherit;color:inherit;cursor:pointer}
 .tg{display:flex;flex-wrap:wrap;gap:6px}
 .tg button{border:1px solid var(--line);background:var(--btn);border-radius:8px;padding:6px 10px;font-size:13px;min-height:34px}
 .tg button[aria-pressed=true]{background:var(--btnOn);border-color:#3b82f6}
-.idle #layers,.idle .leaflet-control-zoom{opacity:0;pointer-events:none}
-#layers,.leaflet-control-zoom{transition:opacity .6s}
+.idle #layers,.idle .leaflet-control-zoom,.idle #sideTab{opacity:0;pointer-events:none}
+#layers,.leaflet-control-zoom,#sideTab{transition:opacity .6s}
+#sideTab{top:50%;right:0;transform:translateY(-50%);width:28px;height:64px;border-radius:10px 0 0 10px;border-right:0;
+  font:700 18px Inter,sans-serif;color:var(--ink);padding:0;display:flex;align-items:center;justify-content:center}
+.side-off #app{grid-template-columns:minmax(0,1fr) 0}.side-off #side{display:none}
+@media (max-width:860px){.side-off #app{grid-template-rows:1fr 0}}
 .idle,.idle *{cursor:none!important}
 .seg{gap:0}.seg button{border-radius:0;flex:1}.seg button:first-child{border-radius:8px 0 0 8px}.seg button:last-child{border-radius:0 8px 8px 0}
 .loop{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--dim)}
@@ -75,6 +79,9 @@ button{font:inherit;color:inherit;cursor:pointer}
 
 /* aircraft + station markers */
 .ac svg{filter:drop-shadow(0 1px 2px rgba(0,0,0,.8));overflow:visible}
+/* TV lite: no blur, shadows or full-screen filters (they exhaust TV graphics memory); no radar loop */
+.lite .hud{backdrop-filter:none;box-shadow:none}.lite .ac svg{filter:none}.lite .rdr-blur,.lite .base-dark,.lite .osm-dark{filter:none}
+.lite .loop{display:none}
 .ac-lbl{position:absolute;left:18px;top:50%;transform:translateY(-50%);font:700 12px Inter,system-ui,sans-serif;letter-spacing:.2px;white-space:nowrap;color:#fff;text-shadow:0 0 2px #000,0 0 2px #000,0 1px 2px #000;pointer-events:none;-webkit-font-smoothing:antialiased}
 .ac-lbl small{display:block;font-weight:400;color:#b6c2d2}
 .hide-lbl .ac-lbl{display:none}
@@ -107,6 +114,7 @@ button{font:inherit;color:inherit;cursor:pointer}
     </div>
   </div>
   <div id="ltgBanner" class="hud"></div>
+  <button id="sideTab" class="hud" aria-label="Hide or show the weather panel" title="Weather panel">›</button>
   <div id="zoomNote" class="hud" style="display:none;top:70px;left:50%;transform:translateX(-50%);padding:8px 14px;font-weight:600"></div>
 
   <div id="layers" class="hud">
@@ -306,12 +314,17 @@ const CFG = {
 };
 /* ======================== 24/7 KEEP-ALIVE ========================
    A TV browser runs for days; these reloads clear any slow memory build-up before it can crash the page. */
-const KEEP = {reloadAt: '03:30', staleMin: 15, heapPct: 0.7};
+// TV lite mode: on smart-TV / signage browsers (Samsung Tizen, LG webOS, Xibo...), or forced with ?tv=1 (?tv=0 turns it off).
+const LITE = /[?&]tv=1/.test(location.search) || (!/[?&]tv=0/.test(location.search) && /Tizen|SMART-TV|SmartTV|Web0S|webOS|NetCast|HbbTV|Xibo/i.test(navigator.userAgent));
+document.documentElement.classList.toggle('lite', LITE);
+if(LITE) CFG.trafficPollMs = 10000;
+const KEEP = {reloadAt: '03:30', staleMin: 15, heapPct: 0.7, liteReloadHrs: 4};
 const health = {ac: Date.now(), wx: Date.now()};
 const reload = why => { try{ console.warn('reloading:', why); }catch(e){} location.reload(); };
 setInterval(() => {
   const now = new Date(), hm = now.toTimeString().slice(0, 5);
   if(hm === KEEP.reloadAt && performance.now() > 120e3) reload('nightly');                     // once a night
+  if(LITE && performance.now() > KEEP.liteReloadHrs * 3600e3) reload('lite periodic');          // TVs: every few hours
   const stale = KEEP.staleMin * 60e3;
   if(navigator.onLine !== false && Date.now() - health.ac > stale && Date.now() - health.wx > stale) reload('data stopped updating');
   const m = performance.memory;                                                                    // Chrome only
@@ -380,7 +393,7 @@ function setBase(style, labels){
         attribution:'Imagery © Esri, Maxar, Earthstar Geographics' + ATTR})
     : CFG.worker
     // CARTO through the Worker: Voyager (light, blue water, clear labels) or Dark Matter, brightened.
-    ? L.tileLayer(`${CFG.worker}/tiles/{z}/{x}/{y}{r}.png?s=${labels ? 'voyager' : 'voyager_nolabels'}`, {maxZoom:18, keepBuffer:1, updateWhenIdle:true, className: dark ? 'base-dark' : '',
+    ? L.tileLayer(`${CFG.worker}/tiles/{z}/{x}/{y}{r}.png?s=${LITE && dark ? (labels ? 'dark_all' : 'dark_nolabels') : (labels ? 'voyager' : 'voyager_nolabels')}`, {maxZoom:18, keepBuffer:1, updateWhenIdle:true, className: dark ? 'base-dark' : '',
         attribution:'© OpenStreetMap contributors, © CARTO' + ATTR})
     // No Worker: plain OpenStreetMap tiles (darkened by CSS for the dark option).
     : L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:18, keepBuffer:1, updateWhenIdle:true, className: dark ? 'osm-dark' : '',
@@ -421,6 +434,14 @@ function applyLayers(){
 $('toggles').addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; state[b.dataset.l] = !state[b.dataset.l]; store.set('layers', state); applyLayers(); });
 $('basemap').addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; state.basemap = b.dataset.b; store.set('layers', state); applyLayers(); });
 applyLayers();
+// Weather panel tab: hide/show the sidebar (remembered). The map re-fits its home view to the new width.
+function setSide(off){
+  document.body.classList.toggle('side-off', off); $('sideTab').textContent = off ? '‹' : '›'; store.set('sideOff', off);
+  map.invalidateSize(); if(!outUntil) map.fitBounds(ringBounds(CFG.homeRadiusMi), {padding:[24, 24]});
+}
+L.DomEvent.disableClickPropagation($('sideTab'));
+$('sideTab').addEventListener('click', () => setSide(!document.body.classList.contains('side-off')));
+setSide(!!store.get('sideOff', false));
 
 /* ======================== CLOCK ======================== */
 function tick(){ const d = new Date();
@@ -445,13 +466,13 @@ function setRadar(layers, times){
 async function buildRadar(){
   try{
     const j = await getJSON('https://api.rainviewer.com/public/weather-maps.json');
-    const past = ((j.radar && j.radar.past) || []).slice(-7);       // last hour
+    const past = ((j.radar && j.radar.past) || []).slice(LITE ? -1 : -7);   // last hour (TV: latest frame only)
     if(!past.length) throw new Error('no frames');
     setRadar(past.map(f => L.tileLayer(`${j.host}${f.path}/256/{z}/{x}/{y}/2/1_1.png`,
       {pane:'radar', opacity:0, maxNativeZoom:7, maxZoom:18, keepBuffer:1, updateWhenIdle:true, className:'rdr'})), past.map(f => f.time*1000));
     pill('p-rdr','ok','Radar');
   }catch(e){
-    const mins = [30,25,20,15,10,5,0], bust = Math.floor(Date.now()/300e3);
+    const mins = LITE ? [0] : [30,25,20,15,10,5,0], bust = Math.floor(Date.now()/300e3);
     setRadar(mins.map(m => L.tileLayer(`https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913${m ? '-m'+String(m).padStart(2,'0')+'m' : ''}/{z}/{x}/{y}.png?${bust}`,
       {pane:'radar', opacity:0, maxNativeZoom:8, maxZoom:18, keepBuffer:1, updateWhenIdle:true, className:'rdr rdr-blur'})), mins.map(m => Date.now() - m*60e3));
     pill('p-rdr','wait','Radar (backup)');
@@ -680,7 +701,7 @@ function drawTraffic(list){
     if(!o){ o = {m: L.marker([a.lat,a.lon], {icon, pane:'air'}).addTo(groups.traffic).bindPopup(''), trail: [], line: L.polyline([], {color:col, weight:1.5, opacity:.55, interactive:false}).addTo(groups.trails)}; ac.set(a.hex, o); }
     else { o.m.setLatLng([a.lat,a.lon]); o.m.setIcon(icon); }
     o.m.setPopupContent(acPopup(a)); o.a = a;
-    o.trail.push([a.lat,a.lon]); if(o.trail.length > 60) o.trail.shift();
+    o.trail.push([a.lat,a.lon]); if(o.trail.length > (LITE ? 20 : 60)) o.trail.shift();
     o.line.setLatLngs(o.trail); o.line.setStyle({color:col});
   });
   for(const [hex,o] of ac){ if(!seen.has(hex)){ groups.traffic.removeLayer(o.m); groups.trails.removeLayer(o.line); ac.delete(hex); } }
@@ -779,6 +800,7 @@ function drawWind(){
     const a = windArrow([m.lat, m.lon], m.wdir, m.wspd, m.wgst, true); if(a) a.addTo(groups.wind); });
 }
 async function loadWindGrid(){
+  if(LITE){ windGrid = []; drawWind(); return; }
   const lats = [], lons = [], [cy, cx] = CFG.center;
   for(let i = -2; i <= 2; i++) for(let k = -3; k <= 3; k++){ lats.push((cy + i*0.12).toFixed(3)); lons.push((cx + k*0.15).toFixed(3)); }
   try{
