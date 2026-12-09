@@ -154,7 +154,7 @@ button{font:inherit;color:inherit;cursor:pointer}
     </div>
     <div>
       <div class="legend" id="altLegend"></div>
-      <div class="lgd-row"><span>Ground</span><span>10k</span><span>20k</span><span>30k</span><span>40k+ ft</span><span style="display:flex;align-items:center;gap:4px"><i style="width:10px;height:10px;border-radius:2px;background:#9ba5ab;border:1px solid #f8fafc"></i>Military</span></div>
+      <div class="lgd-row"><span>Ground</span><span>10k</span><span>20k</span><span>30k</span><span>40k+ ft</span><span style="display:flex;align-items:center;gap:4px"><i style="width:10px;height:10px;border-radius:2px;background:#9ba5ab;border:1px solid #0a0e16"></i>Military</span></div>
     </div>
   </div>
 </div>
@@ -718,7 +718,7 @@ function acKind(a){
 }
 const KIND_NAME = {jet:'Jet', heavy:'Heavy jet', turboprop:'Turboprop', light:'Light aircraft', fighter:'Fighter / trainer', glider:'Glider', heli:'Helicopter', uav:'Drone', balloon:'Balloon', ground:'Ground vehicle'};
 function planeSvg(kind, col, mil){
-  const sh = SHAPES[kind], n = sh.s, st = mil ? '#f8fafc' : '#0a0e16', sw = mil ? 1.6 : 1;
+  const sh = SHAPES[kind], n = sh.s, st = '#0a0e16', sw = 1;                     // same black outline for every aircraft
   let body;
   if(sh.heli) body = `<circle r="10.5" fill="none" stroke="${col}" stroke-width="1.2" stroke-dasharray="3 2" opacity=".8"/>
     <ellipse cy="-1.5" rx="3.6" ry="5" fill="${col}" stroke="${st}" stroke-width="${sw}"/><path d="M-.8 3h1.6v8h-1.6Z M-3 10h6v1.4h-6Z" fill="${col}" stroke="${st}" stroke-width=".8"/>`;
