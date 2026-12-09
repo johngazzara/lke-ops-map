@@ -65,6 +65,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 .tk-track{position:absolute;top:0;left:0;height:100%;display:flex;align-items:center;white-space:nowrap;will-change:transform;
   font:600 15px Inter,sans-serif;color:var(--ink);animation:tk linear infinite}
 .tk-track span{padding:0 18px}.tk-track i{color:#60a5fa;font-style:normal}
+.tk-track .tk-own{color:#111;background:#fbbf24;border-radius:4px;padding:2px 10px;margin:0 8px}
+.tk-track .tk-own.urgent{background:#dc2626;color:#fff}
 @keyframes tk{from{transform:translate3d(0,0,0)}to{transform:translate3d(-50%,0,0)}}
 .has-ticker #layers{bottom:46px}.has-ticker .leaflet-bottom{bottom:34px}
 #layers{left:12px;bottom:12px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;width:300px}
@@ -303,6 +305,7 @@ const CFG = {
   osmLabelPos: {'Hangar Number 4':'above'},
   // OpenStreetMap rail ways -> track names (Track 1 is the short northern one; numbered north to south).
   trackNames: {500990880:'JCTS1', 500990881:'JCTS2', 500990882:'JCTS3', 500990879:'JCTS4', 500990878:'JCTS5'},  // hangars are labelled inside their box unless listed here
+  msgEvery: 3,                              // ticker: one of your messages (messages.txt) after every 3 headlines
   places: [
     {name:'672',        pos:[40.03200, -74.40106]},
     {name:'355',        pos:[40.01926, -74.37342]},   // OSM building 993722047
@@ -1004,12 +1007,26 @@ loadBase(); setInterval(loadBase, 24*3600e3);
 
 /* ======================== NEWS TICKER (USNI News via the Worker) ========================
    One CSS animation moves the strip (cheap on TVs). The list is written twice so the loop is seamless. */
+// Your own messages come from messages.txt in the repo (one per line; '#' = comment; '!' = urgent, shown in red).
+// They are mixed in after every CFG.msgEvery headlines.
+async function loadMessages(){
+  try{
+    const r = await fetch('messages.txt?t=' + Math.floor(Date.now() / 300e3), {cache:'no-store'});
+    if(!r.ok) return [];
+    return (await r.text()).split(/\r?\n/).map(l => l.trim()).filter(l => l && !l.startsWith('#'))
+      .map(l => l.startsWith('!') ? {text: l.slice(1).trim(), urgent: true} : {text: l});
+  }catch(e){ return []; }
+}
 async function loadNews(){
   try{
-    const j = await getJSON(`${CFG.worker}/news`, {}, 20000);
-    const items = (j.items || []).slice(0, 15).filter(x => x && x.title);
-    if(!items.length) throw new Error('no items');
-    const html = items.map(x => `<span>${esc(x.title)}</span><i>•</i>`).join('');
+    const [j, msgs] = await Promise.all([getJSON(`${CFG.worker}/news`, {}, 20000).catch(() => ({items: []})), loadMessages()]);
+    const items = (j.items || []).slice(0, 15).filter(x => x && x.title).map(x => ({text: x.title}));
+    const mixed = [];
+    if(!items.length) mixed.push(...msgs.map(m => Object.assign({own: true}, m)));
+    items.forEach((x, i) => { mixed.push(x);
+      if(msgs.length && (i + 1) % CFG.msgEvery === 0){ const m = msgs[Math.floor(i / CFG.msgEvery) % msgs.length]; mixed.push(Object.assign({own: true}, m)); } });
+    if(!mixed.length) throw new Error('no items');
+    const html = mixed.map(x => x.own ? `<span class="tk-own${x.urgent ? ' urgent' : ''}">${esc(x.text)}</span><i>•</i>` : `<span>${esc(x.text)}</span><i>•</i>`).join('');
     const tr = $('tkTrack'); tr.innerHTML = html + html;
     $('ticker').hidden = false; document.body.classList.add('has-ticker');
     const pxPerSec = LITE ? 55 : 70;                                   // reading speed

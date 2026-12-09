@@ -12,6 +12,7 @@ Live: https://johngazzara.github.io/lke-ops-map/ (GitHub Pages, `main` branch, r
   - `/adsb?lat=&lon=&dist=`: aircraft from adsb.fi, then airplanes.live, then adsb.lol. Browsers can't call these directly (CORS/network).
   - Only `https://johngazzara.github.io` (and `null` origin) may use it.
 - `wrangler.toml` + `.github/workflows/deploy-worker.yml`: pushing a change to `worker.js` deploys it (secret `CLOUDFLARE_API_TOKEN`).
+- `messages.txt`: user's own ticker messages (one per line, `#` comment, `!` urgent). Mixed in after every `CFG.msgEvery` USNI headlines (Worker `/news`).
 - `data/lakehurst.json`: OpenStreetMap extract (base perimeter relation 7457729, CR 539 roads, runways, control towers, rail = test tracks, jump-circle clearing). Built by `tools/osm_fetch.py` + `tools/osm_extract.py`.
 - `.github/workflows/fetch-base-data.yml`: read-only, manual. Downloads the extract and prints it (gzip+base64) to the job log. Commit the result by hand.
 
