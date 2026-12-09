@@ -52,6 +52,9 @@ button{font:inherit;color:inherit;cursor:pointer}
 .tg{display:flex;flex-wrap:wrap;gap:6px}
 .tg button{border:1px solid var(--line);background:#121926;border-radius:8px;padding:6px 10px;font-size:13px;min-height:34px}
 .tg button[aria-pressed=true]{background:#1e3a5f;border-color:#3b82f6}
+.idle #layers,.idle .leaflet-control-zoom{opacity:0;pointer-events:none}
+#layers,.leaflet-control-zoom{transition:opacity .6s}
+.idle,.idle *{cursor:none!important}
 .seg{gap:0}.seg button{border-radius:0;flex:1}.seg button:first-child{border-radius:8px 0 0 8px}.seg button:last-child{border-radius:0 8px 8px 0}
 .loop{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--dim)}
 .loop button{width:34px;height:34px;border-radius:8px;border:1px solid var(--line);background:#121926}
@@ -298,6 +301,11 @@ L.control.zoom({position:'topright'}).addTo(map);
 // Detail labels on the base (tower, tracks, jump circle) only once zoomed in enough to read them.
 const zoomCls = () => { $('map').classList.toggle('z-lo', map.getZoom() < 13); $('map').dataset.z = Math.round(map.getZoom()); };
 map.on('zoomend', zoomCls); zoomCls();
+// TV mode: hide the controls and cursor after 5 s without mouse, touch or keys; any input brings them back.
+let hideT = null;
+const wake = () => { document.body.classList.remove('idle'); clearTimeout(hideT); hideT = setTimeout(() => document.body.classList.add('idle'), 5000); };
+['mousemove','mousedown','touchstart','keydown','wheel'].forEach(ev => document.addEventListener(ev, wake, {passive:true}));
+wake();
 // Return to the home view after 60 s without anyone touching the map (it lives on a TV).
 let idleT = null;
 const goHome = () => { map.closePopup(); map.setView(CFG.center, CFG.zoom); };
