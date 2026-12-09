@@ -317,9 +317,8 @@ const CFG = {
   ],
   lakehurstWestLon: -74.465,                // fallback west edge if Pinehurst Road isn't in the map data
   pinehurstMaxLon: -74.40,                  // use only Pinehurst Road segments west of this (the base's west edge)
-  lakehurstSouthLat: 39.9990,
-  lakehurstLabelAt: [40.0405, -74.4320],    // open ground inside the base, west of the test tracks (inside the 5 mi ring)               // SW corner where the base edge meets CR 539; the joint base continues south of here
-  // Parachute jump circle north of the tracks, for orientation. Position estimated from imagery.
+  lakehurstSouthLat: 39.9990,               // SW corner where the base edge meets CR 539; the joint base continues south of here
+  // Parachute jump circle north of the tracks, for orientation.
   jumpCircle: {center: [40.03653, -74.37089], radiusM: 610},   // from the mapped clearing (heath area)
   ralsTower: [40.02347, -74.39376],
   ralsHeading: 111,                         // RALS true heading toward the SE end (mapped centreline: 111° / 291°)
@@ -980,8 +979,10 @@ async function loadBase(){
       roadHits.filter(x => x[0] >= CFG.lakehurstSouthLat).forEach(x => crossLats.push(x[0]));
       lines.forEach(ll => L.polyline(ll, {pane:'base', color:BASE_COL.lakehurst, weight:3, opacity:.95, interactive:false}).addTo(groups.base));
       if(lines.length && !labelled.lh){ labelled.lh = 1;
-        L.marker(CFG.lakehurstLabelAt, {pane:'base', interactive:false, icon:L.divIcon({className:'', iconSize:null,
-          html:'<span style="position:absolute;transform:translate(-50%,-50%);font:700 13px Inter,sans-serif;color:#f8fafc;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;white-space:nowrap">NAES Lakehurst</span>'})}).addTo(groups.base); }
+        // centred just above the outline's northern edge, so it never sits on the line
+        const bb = L.latLngBounds(lines.flat());
+        L.marker([bb.getNorth(), bb.getCenter().lng], {pane:'base', interactive:false, icon:L.divIcon({className:'', iconSize:null,
+          html:'<span style="position:absolute;transform:translate(-50%,calc(-100% - 6px));font:700 13px Inter,sans-serif;color:#f8fafc;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;white-space:nowrap">NAES Lakehurst</span>'})}).addTo(groups.base); }
     });
     // Close the outline along Pinehurst Road between where the perimeter meets it.
     if(crossLats.length >= 2){
@@ -1038,8 +1039,12 @@ async function loadMessages(){
     lines.forEach(l => { if(!(l in seen)) seen[l] = now; });
     Object.keys(seen).forEach(l => { if(now - seen[l] > 30 * 864e5) delete seen[l]; });   // keep first-seen notes 30 days
     store.set('msgSeen', seen);
-    return lines.filter(l => now - (added[l] || seen[l]) < life)
+    const own = lines.filter(l => now - (added[l] || seen[l]) < life)
       .map(l => l.startsWith('!') ? {text: l.slice(1).trim(), urgent: true} : {text: l});
+    // headlines sent from submit.html (kept 24 h by the Worker)
+    let sub = [];
+    try{ sub = ((await getJSON(`${CFG.worker}/headlines`, {}, 15000)).items || []).map(x => ({text: x.text})); }catch(e){}
+    return own.concat(sub);
   }catch(e){ return []; }
 }
 async function loadNews(){

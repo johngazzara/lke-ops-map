@@ -5,3 +5,8 @@ main = "worker.js"
 compatibility_date = "2026-12-01"
 workers_dev = true
 account_id = "3a21df547277fa112f4be0c23a58f1ff"
+
+# Submitted ticker headlines (expire after 24 h). Passcode is the Worker secret SUBMIT_CODE.
+[[kv_namespaces]]
+binding = "HEADLINES"
+id = "1c03a55f86bb40c482c445ff5c7566e8"

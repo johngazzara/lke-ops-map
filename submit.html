@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Submit a headline · LKE Ops Map</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0a0e16;--card:#121926;--line:#222b3a;--ink:#e6ebf2;--dim:#8b97a8;--accent:#1d4ed8}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;display:flex;align-items:center;justify-content:center;padding:20px}
+main{width:100%;max-width:560px}
+h1{font-size:28px;margin:0 0 6px}
+p.lead{color:var(--dim);margin:0 0 20px}
+form{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:14px}
+label{font-weight:600;font-size:14px;display:flex;justify-content:space-between}
+label small{color:var(--dim);font-weight:400}
+textarea,input[type=password]{width:100%;font:16px Inter,sans-serif;color:var(--ink);background:#0d121c;border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+textarea{resize:vertical;min-height:72px}
+textarea:focus,input:focus{outline:2px solid #3b82f6;outline-offset:1px}
+.row{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--dim)}
+button{min-height:44px;border:0;border-radius:8px;background:var(--accent);color:#fff;font:700 16px Inter,sans-serif;cursor:pointer}
+button:disabled{opacity:.6;cursor:default}
+.preview{background:#0d121c;border-radius:8px;padding:10px 12px;display:flex;align-items:center;gap:10px;overflow:hidden;white-space:nowrap}
+.preview b{background:var(--accent);color:#fff;font-size:12px;padding:3px 8px;border-radius:4px;flex:none}
+.preview span{color:#fb923c;font-weight:700;overflow:hidden;text-overflow:ellipsis}
+#status{min-height:24px;font-weight:600}
+#status.ok{color:#4ade80}#status.err{color:#f87171}
+.note{color:var(--dim);font-size:13px;margin-top:14px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Submit a ticker headline</h1>
+  <p class="lead">Your headline scrolls across the bottom of the LKE Ops Map TV for 24 hours, then disappears.</p>
+  <form id="f" autocomplete="off">
+    <div>
+      <label for="text">Headline <small id="count">0 / 140</small></label>
+      <textarea id="text" maxlength="140" required placeholder="e.g. Range closed 1400–1600 today"></textarea>
+    </div>
+    <div class="preview" aria-hidden="true"><b>USNI News</b><span id="pv">Your headline appears like this</span></div>
+    <div>
+      <label for="code">Passcode</label>
+      <input id="code" type="password" required autocomplete="current-password">
+    </div>
+    <label class="row" style="justify-content:flex-start"><input type="checkbox" id="remember"> Remember the passcode on this device</label>
+    <button id="go" type="submit">Submit headline</button>
+    <div id="status" role="status" aria-live="polite"></div>
+  </form>
+  <p class="note">Keep it work-appropriate: it shows on a screen on base. Up to 6 submissions per hour.</p>
+</main>
+<script>
+{
+  const WORKER = 'https://lke-ops.johnmariogazzara.workers.dev';
+  const $ = id => document.getElementById(id);
+  const store = { get(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }, set(k, v){ try{ v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); }catch(e){} } };
+  const saved = store.get('lkeops.submitCode');
+  if(saved){ $('code').value = saved; $('remember').checked = true; }
+  const upd = () => { const t = $('text').value; $('count').textContent = t.length + ' / 140'; $('pv').textContent = t.trim() || 'Your headline appears like this'; };
+  $('text').addEventListener('input', upd); upd();
+  $('f').addEventListener('submit', async e => {
+    e.preventDefault();
+    const text = $('text').value.trim(), code = $('code').value;
+    if(!text || !code) return;
+    $('go').disabled = true; $('status').className = ''; $('status').textContent = 'Sending…';
+    try{
+      const r = await fetch(WORKER + '/submit', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({text, code})});
+      const j = await r.json().catch(() => ({}));
+      if(!r.ok) throw new Error(j.error || ('Error ' + r.status));
+      store.set('lkeops.submitCode', $('remember').checked ? code : null);
+      $('status').className = 'ok';
+      $('status').textContent = 'Sent. It will appear on the TV within about 15 minutes and stay up for 24 hours.';
+      $('text').value = ''; upd();
+    }catch(err){
+      $('status').className = 'err'; $('status').textContent = err.message === 'Failed to fetch' ? 'Could not reach the server. Try again.' : err.message;
+    }finally{ $('go').disabled = false; }
+  });
+}
+</script>
+</body>
+</html>
