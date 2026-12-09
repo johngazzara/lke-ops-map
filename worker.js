@@ -1,6 +1,7 @@
 // Cloudflare Worker for the LKE Ops Map.
 //   /tiles/{z}/{x}/{y}.png?s=voyager|dark_all -> CARTO basemap; the CARTO key is a Worker secret, never in the page
 //   /adsb?lat=&lon=&dist=   -> live aircraft (adsb.fi, then airplanes.live, then adsb.lol)
+//   /awc/metar|taf?ids=&format=json -> aviationweather.gov METAR / TAF (it blocks direct browser use)
 //
 // Setup (free plan is plenty):
 //   1. dash.cloudflare.com > Workers & Pages > Create > Start with Hello World > Deploy.
@@ -23,6 +24,7 @@ export default {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/tiles/')) return tiles(request, env, ctx, url);
     if (url.pathname === '/adsb') return adsb(request, url);
+    if (url.pathname === '/awc/metar' || url.pathname === '/awc/taf') return awc(request, url, ctx);
     return new Response('Not found', { status: 404 });
   }
 };
@@ -76,4 +78,19 @@ async function adsb(request, url) {
   }
   return new Response(JSON.stringify({ ac: [], error: 'all feeds failed' }),
     { status: 502, headers: { ...cors, 'Content-Type': 'application/json' } });
+}
+
+// ---------- aviation weather (METAR / TAF) ----------
+async function awc(request, url, ctx) {
+  const origin = request.headers.get('Origin') || 'null';
+  const cors = { 'Access-Control-Allow-Origin': ALLOWED_ORIGINS.includes(origin) ? origin : SITE, 'Vary': 'Origin',
+                 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=120' };
+  if (!ALLOWED_ORIGINS.includes(origin)) return new Response('Forbidden', { status: 403, headers: cors });
+  const ids = (url.searchParams.get('ids') || '').toUpperCase();
+  if (!/^[A-Z0-9]{3,4}(,[A-Z0-9]{3,4}){0,19}$/.test(ids)) return new Response('Bad ids', { status: 400, headers: cors });
+  const kind = url.pathname.endsWith('taf') ? 'taf' : 'metar';
+  const res = await fetch(`https://aviationweather.gov/api/data/${kind}?ids=${ids}&format=json`,
+    { headers: { 'User-Agent': 'LKE-Ops-Map/1.0 (github.com/johngazzara/lke-ops-map)' }, cf: { cacheTtl: 120, cacheEverything: true } });
+  if (!res.ok) return new Response(JSON.stringify({ error: 'aviationweather.gov ' + res.status }), { status: 502, headers: cors });
+  return new Response(res.body, { headers: cors });
 }
