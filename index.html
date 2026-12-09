@@ -202,7 +202,7 @@ const CFG = {
   // Cloudflare Worker URL (see worker.js), e.g. 'https://lke-ops.yourname.workers.dev'.
   // It serves the CARTO dark basemap (the key stays secret inside the Worker) and relays aircraft data.
   // Leave blank and the page uses darkened OpenStreetMap tiles and calls the aircraft feeds directly.
-  worker: '',
+  worker: 'https://lke-ops.johnmariogazzara.workers.dev',
   center: [40.0331, -74.3533],             // NAES Lakehurst / Maxfield Field (KNEL)
   zoom: 11,                                 // home view; the map returns here after 60 s untouched
   stations: ['KNEL','KWRI','KMJX','KBLM','KACY','KTTN'],
