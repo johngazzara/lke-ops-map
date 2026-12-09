@@ -256,6 +256,7 @@ details.rawd summary::-webkit-details-marker{display:none}
 .tafKey{display:none}
 details.rawd{margin-top:4px}
 .ltgRow{display:flex;gap:14px;align-items:baseline;flex-wrap:wrap;font-size:11px;color:var(--dim)}
+.ltgRow .bolt{width:22px;height:22px;fill:#facc15;align-self:center;flex:none}
 .ltgRow b{font:700 18px var(--mono);color:var(--ink);margin-right:3px}
 .ltgRow .near{margin-left:auto;font-size:12px;color:var(--ink)}
 #trafficSec{flex:1;min-height:0;display:flex;flex-direction:column}#trafficSec[hidden]{display:none}
@@ -276,14 +277,12 @@ details.rawd{margin-top:4px}
 .fc .pp{color:#60a5fa;font-weight:600}.fc .pp.z{opacity:.35}
 </style>
   <section class="sec" id="fcSec" hidden>
-    <h2><span>7-day forecast · Lakehurst</span><span id="fcAge"></span></h2>
     <div class="card fc" id="fc"></div>
   </section>
 
   <section class="sec">
-    <h2><span>Lightning · last 15 min</span><span id="ltgFeed"></span></h2>
     <div class="card">
-      <div class="ltgRow"><span><b id="l5">0</b>≤ 5 mi</span><span><b id="l15">0</b>≤ 10 mi</span><span><b id="l30">0</b>≤ 15 mi</span>
+      <div class="ltgRow" title="Lightning strikes in the last 15 min"><svg class="bolt" viewBox="0 0 24 24" aria-label="Lightning, last 15 min"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg><span><b id="l5">0</b>≤ 5 mi</span><span><b id="l15">0</b>≤ 10 mi</span><span><b id="l30">0</b>≤ 15 mi</span>
         <span class="near" id="ltgNear"></span></div>
     </div>
   </section>
@@ -857,12 +856,12 @@ function connectLtg(){
   const n = [1,2,3,4,5,7,8][wsN++ % 7];
   try{ ws = new WebSocket(`wss://ws${n}.blitzortung.org/`); }catch(e){ setTimeout(connectLtg, 8000); return; }
   pill('p-ltg','wait','Lightning');
-  ws.onopen = () => { ws.send('{"a":111}'); pill('p-ltg','ok','Lightning'); $('ltgFeed').textContent = 'live'; };
+  ws.onopen = () => { ws.send('{"a":111}'); pill('p-ltg','ok','Lightning'); };
   ws.onmessage = ev => { ltgMsgs++;
     try{ const d = JSON.parse(lzw(ev.data)); if(d.lat == null) return;
       const mi = nm2mi(distNm(CFG.center[0], CFG.center[1], d.lat, d.lon)); if(mi > CFG.ltgRadiusMi) return;
       addStrike(d.lat, d.lon, mi, Math.min(Date.now(), d.time ? d.time/1e6 : Date.now())); }catch(e){} };
-  ws.onclose = () => { pill('p-ltg','bad','Lightning'); $('ltgFeed').textContent = 'reconnecting'; setTimeout(connectLtg, 5000); };
+  ws.onclose = () => { pill('p-ltg','bad','Lightning'); setTimeout(connectLtg, 5000); };
   ws.onerror = () => { try{ ws.close(); }catch(e){} };
 }
 function addStrike(lat, lon, mi, t){
