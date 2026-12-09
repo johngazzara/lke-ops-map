@@ -1,0 +1,23 @@
+# Downloads the Lakehurst base features from OpenStreetMap and saves them as a build artifact.
+# Read-only: it never changes the repository. Start it by hand from the Actions tab.
+name: Fetch base data
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Query Overpass
+        run: |
+          Q='[out:json][timeout:120];(wr["landuse"="military"](39.98,-74.47,40.08,-74.28);wr["military"](39.98,-74.47,40.08,-74.28);way["aeroway"="runway"](39.98,-74.47,40.08,-74.28);nwr["aeroway"="control_tower"](39.98,-74.47,40.08,-74.28);nwr["man_made"="tower"]["tower:type"="aircraft_control"](39.98,-74.47,40.08,-74.28);way["railway"](around:3000,40.0320,-74.40106);way["highway"]["name"~"Pinehurst|New Egypt",i](39.95,-74.52,40.10,-74.30););out geom(39.94,-74.53,40.10,-74.26);'
+          for H in https://overpass-api.de https://overpass.kumi.systems https://overpass.private.coffee; do
+            if curl -sf --max-time 150 -A 'LKE-Ops-Map/1.0' --data-urlencode "data=$Q" "$H/api/interpreter" -o osm.json \
+               && python3 -c "import json;assert json.load(open('osm.json'))['elements']"; then echo "ok from $H"; break; fi
+          done
+          python3 -c "import json;d=json.load(open('osm.json'));json.dump(d,open('lakehurst.json','w'),separators=(',',':'));print(len(d['elements']),'elements')"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lakehurst
+          path: lakehurst.json
