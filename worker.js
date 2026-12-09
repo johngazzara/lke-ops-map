@@ -41,8 +41,10 @@ async function tiles(request, env, ctx, url) {
   const cacheKey = new Request(`https://tile-cache/${m[1]}/${m[2]}/${m[3]}${m[4] || ''}.png`);
   let res = await cache.match(cacheKey);
   if (!res) {
+    // Sent as coming from SITE so a CARTO key restricted to that host still works from the Worker.
     const upstream = await fetch(
-      `https://basemaps.cartocdn.com/rastertiles/dark_all/${m[1]}/${m[2]}/${m[3]}${m[4] || ''}.png?key=${env.CARTO_KEY}`);
+      `https://basemaps.cartocdn.com/rastertiles/dark_all/${m[1]}/${m[2]}/${m[3]}${m[4] || ''}.png?key=${env.CARTO_KEY}`,
+      { headers: { 'Referer': SITE + '/', 'Origin': SITE } });
     if (!upstream.ok) return new Response('Upstream ' + upstream.status, { status: 502 });
     res = new Response(upstream.body, {
       headers: { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=604800' }
