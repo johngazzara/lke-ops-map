@@ -1,0 +1,28 @@
+# Removes one submitted photo or headline from the Worker's storage before its 24 h are up.
+# Run by hand: Actions > Remove submission > Run workflow, and paste the ID (photo IDs look like 1796848377511-g9uupg).
+name: Remove submission
+on:
+  workflow_dispatch:
+    inputs:
+      key:
+        description: 'Photo ID (e.g. 1796848377511-g9uupg), or a full storage key such as h:1796848377511:abc123'
+        required: true
+permissions:
+  contents: read
+jobs:
+  remove:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the ID
+        id: k
+        env:
+          KEY: ${{ inputs.key }}
+        run: |
+          if [[ "$KEY" =~ ^[0-9]{10,16}-[a-z0-9]{1,8}$ ]]; then echo "key=p:$KEY" >> "$GITHUB_OUTPUT";
+          elif [[ "$KEY" =~ ^[ph]:[0-9]{10,16}[-:][a-z0-9]{1,8}$ ]]; then echo "key=$KEY" >> "$GITHUB_OUTPUT";
+          else echo "Not a submission ID: $KEY"; exit 1; fi
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          command: kv key delete "${{ steps.k.outputs.key }}" --namespace-id=1c03a55f86bb40c482c445ff5c7566e8 --remote
