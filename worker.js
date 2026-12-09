@@ -1,7 +1,7 @@
 // Cloudflare Worker for the LKE Ops Map.
 //   /tiles/{z}/{x}/{y}.png?s=voyager|dark_all -> CARTO basemap; the CARTO key is a Worker secret, never in the page
 //   /adsb?lat=&lon=&dist=   -> live aircraft (adsb.fi, then airplanes.live, then adsb.lol)
-//   /osm                    -> Lakehurst boundary, runways (incl. RALS) and test tracks from OpenStreetMap, cached 7 days
+//   /osm                    -> Lakehurst boundary, Pinehurst Rd, runways (incl. RALS) and test tracks from OpenStreetMap, cached 7 days
 //
 // Setup (free plan is plenty):
 //   1. dash.cloudflare.com > Workers & Pages > Create > Start with Hello World > Deploy.
@@ -88,6 +88,7 @@ const OSM_QUERY = `[out:json][timeout:90];
   wr["military"](39.98,-74.47,40.08,-74.28);
   way["aeroway"="runway"](39.98,-74.47,40.08,-74.28);
   way["railway"](around:3000,40.0320,-74.40106);
+  way["highway"]["name"~"Pinehurst",i](39.95,-74.52,40.10,-74.30);
 );
 out geom;`;
 
@@ -96,7 +97,7 @@ async function osm(request, ctx) {
   const cors = { 'Access-Control-Allow-Origin': ALLOWED_ORIGINS.includes(origin) ? origin : SITE, 'Vary': 'Origin' };
   if (!ALLOWED_ORIGINS.includes(origin)) return new Response('Forbidden', { status: 403, headers: cors });
 
-  const cache = caches.default, key = new Request('https://osm-cache/lakehurst-v2');
+  const cache = caches.default, key = new Request('https://osm-cache/lakehurst-v3');
   let body = null;
   const hit = await cache.match(key);
   if (hit) body = await hit.text();
