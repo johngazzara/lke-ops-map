@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>LKE Ops Map</title>
+<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
+<link rel="apple-touch-icon" href="assets/favicon-180.png">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
@@ -49,7 +51,11 @@ button{font:inherit;color:inherit;cursor:pointer}
 .hud{position:absolute;z-index:500;background:var(--panel);border:1px solid var(--line);border-radius:10px;backdrop-filter:blur(6px);box-shadow:0 6px 24px rgba(0,0,0,.35)}
 #top{top:12px;left:12px;padding:10px 14px;display:flex;gap:18px;align-items:center;flex-wrap:wrap;max-width:calc(100% - 24px)}
 #top h1{margin:0;font-size:17px;font-weight:700;letter-spacing:.2px}
-.clk{font:700 18px var(--mono)} .clk small{color:var(--dim);font-weight:400;margin-left:6px}
+#top .brand{display:flex;align-items:center;gap:9px}#top .brand img{height:32px;width:auto;display:block}
+.clk{font:700 18px var(--mono)}
+/* blinking colon: a stepped animation on one character (no continuous repainting) */
+@keyframes blink{50%{opacity:0}}
+.clk .colon{animation:blink 1s steps(1) infinite} .clk small{color:var(--dim);font-weight:400;margin-left:6px}
 .pills{display:flex;gap:6px;flex-wrap:wrap}
 .pill{font-size:12px;padding:3px 8px;border-radius:99px;background:var(--pillbg);color:var(--dim);display:flex;gap:6px;align-items:center;white-space:nowrap}
 .pill i{width:7px;height:7px;border-radius:50%;background:#475569;display:inline-block}
@@ -75,6 +81,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 .tg button[aria-pressed=true]{background:var(--btnOn);border-color:#3b82f6}
 .idle #layers,.idle .leaflet-control-zoom,.idle #sideTab,.idle #dpad{opacity:0;pointer-events:none}
 #layers,.leaflet-control-zoom,#sideTab,#dpad{transition:opacity .6s}
+.ctr{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--dim)}
+.ctr select{flex:1;min-height:36px;font:600 14px Inter,sans-serif;color:var(--ink);background:var(--btn);border:1px solid var(--line);border-radius:8px;padding:0 8px}
 #dpad{top:96px;right:10px;padding:6px;display:grid;grid-template-columns:repeat(3,44px);grid-template-rows:repeat(3,44px);gap:4px;
   grid-template-areas:". u ." "l c r" ". d ."}
 #dpad button{border:1px solid var(--line);background:var(--btn);border-radius:8px;font-size:16px;color:var(--ink);padding:0}
@@ -123,8 +131,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 <div id="app">
 <div id="map">
   <div id="top" class="hud">
-    <h1>LKE Ops Map</h1>
-    <div class="clk" id="clk">--:--</div>
+    <h1 class="brand"><img src="assets/nawcad-logo.png" alt="NAWC Aircraft Division" height="32">LKE Ops Map</h1>
+    <div class="clk" id="clk"><span id="hh">--</span><span class="colon">:</span><span id="mm">--</span></div>
     <div class="pills">
       <span class="pill wait" id="p-wx"><i></i>Wx</span>
       <span class="pill wait" id="p-rdr"><i></i>Radar</span>
@@ -159,6 +167,7 @@ button{font:inherit;color:inherit;cursor:pointer}
     <div class="tg seg" id="basemap" role="group" aria-label="Map style">
       <button data-b="sat">Satellite</button><button data-b="dark">Dark</button><button data-b="light">Light</button>
     </div>
+    <label class="ctr">Center on <select id="ctrSel"></select></label>
     <div class="loop">
       <button id="play" aria-label="Play or pause radar loop">▶</button>
       <input id="frame" type="range" min="0" max="10" value="10" aria-label="Radar frame">
@@ -324,7 +333,13 @@ const CFG = {
   worker: 'https://lke-ops.johnmariogazzara.workers.dev',
   center: [40.03200, -74.40106],           // our building, NAES Lakehurst (40°01'55.2"N 74°24'03.8"W)
   zoom: 11,                                 // starting zoom before the home view is fitted
-  homeRadiusMi: 10,                         // home view fits this ring; the map returns here after 60 s untouched
+  homeRadiusMi: 10,
+  // "Center on" choices in the control panel: the map, rings and lightning distances use the picked spot.
+  centers: [
+    {id:'672',  name:'672 (home)', pos:[40.03200, -74.40106]},
+    {id:'rals', name:'RALS Tower', pos:[40.02347, -74.39376]},
+    {id:'knel', name:'KNEL Tower', pos:[40.03251, -74.34768]}   // OSM control tower by the main runways
+  ],                         // home view fits this ring; the map returns here after 60 s untouched
   // Zoom out to the 20 mi ring for a while when lightning strikes just outside the home view.
   autoZoom: {outRadiusMi: 20, holdMs: 45e3, cooldownMs: 3*60e3},
   // Facilities to highlight, drawn on top of everything in the base layer. Each is a line through its points.
@@ -386,6 +401,7 @@ const CFG = {
 const LITE = /[?&]tv=1/.test(location.search) || (!/[?&]tv=0/.test(location.search) && /Tizen|SMART-TV|SmartTV|Web0S|webOS|NetCast|HbbTV|Xibo/i.test(navigator.userAgent));
 document.documentElement.classList.toggle('lite', LITE);
 if(LITE) CFG.trafficPollMs = 10000;
+let origin = CFG.center;                 // the picked "Center on" spot (rings, home view, lightning distances)
 const KEEP = {reloadAt: '03:30', staleMin: 15, heapPct: 0.7, liteReloadHrs: 4};
 const health = {ac: Date.now(), wx: Date.now()};
 const reload = why => { try{ console.warn('reloading:', why); }catch(e){} location.reload(); };
@@ -435,7 +451,7 @@ wake();
 // Return to the home view after 60 s without anyone touching the map (it lives on a TV).
 let idleT = null, lastUser = 0, outUntil = 0, lastOut = -1e12;
 const loadedAt = Date.now();                                        // no auto zoom-outs during the first 30 s after loading
-const ringBounds = mi => L.latLng(CFG.center).toBounds(mi * 1609.34 * 2);
+const ringBounds = mi => L.latLng(origin).toBounds(mi * 1609.34 * 2);
 const goHome = () => { map.closePopup(); outUntil = 0; $('zoomNote').style.display = 'none'; map.flyToBounds(ringBounds(CFG.homeRadiusMi), {padding:[24, 24], duration:1.2}); };
 ['mousedown','touchstart','wheel','keydown'].forEach(ev => document.addEventListener(ev, () => { lastUser = Date.now(); clearTimeout(idleT); idleT = setTimeout(goHome, 60e3); }, {passive:true}));
 map.fitBounds(ringBounds(CFG.homeRadiusMi), {padding:[24, 24]});
@@ -477,11 +493,15 @@ const groups = { radar:L.layerGroup(), traffic:L.layerGroup(), trails:L.layerGro
 Object.values(groups).forEach(g => g.addTo(map));
 
 // range rings in statute miles, matching the lightning stand-down distances
+function drawRings(){
+groups.rings.clearLayers();
 [5,10,15,20].forEach(mi => {
-  L.circle(CFG.center, {radius: mi*1609.34, color: mi===5?'#ef4444':mi===10?'#f59e0b':mi===15?'#eab308':'#64748b', weight:1.5, dashArray:'6 6', fill:false, interactive:false}).addTo(groups.rings);
-  L.marker([CFG.center[0] - mi/69.0, CFG.center[1]], {interactive:false, icon:L.divIcon({className:'', html:`<span style="font:600 12px var(--mono);color:#f8fafc;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000">${mi} mi</span>`, iconSize:[44,16], iconAnchor:[22,8]})}).addTo(groups.rings);
+  L.circle(origin, {radius: mi*1609.34, color: mi===5?'#ef4444':mi===10?'#f59e0b':mi===15?'#eab308':'#64748b', weight:1.5, dashArray:'6 6', fill:false, interactive:false}).addTo(groups.rings);
+  L.marker([origin[0] - mi/69.0, origin[1]], {interactive:false, icon:L.divIcon({className:'', html:`<span style="font:600 12px var(--mono);color:#f8fafc;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000">${mi} mi</span>`, iconSize:[44,16], iconAnchor:[22,8]})}).addTo(groups.rings);
 });
-L.circleMarker(CFG.center, {radius:5, color:'#fff', weight:2, fillColor:'#0ea5e9', fillOpacity:1, interactive:false}).addTo(groups.rings);
+L.circleMarker(origin, {radius:5, color:'#fff', weight:2, fillColor:'#0ea5e9', fillOpacity:1, interactive:false}).addTo(groups.rings);
+}
+drawRings();
 
 /* ======================== LAYER TOGGLES ======================== */
 const state = Object.assign({radar:true,traffic:true,labels:true,trails:true,lightning:true,alerts:true,rings:true,base:true,wind:false,basemap:'sat'}, store.get('layers', {}));
@@ -523,10 +543,21 @@ document.addEventListener('keydown', e => {
 });
 $('sideTab').addEventListener('click', () => setSide(!document.body.classList.contains('side-off')));
 setSide(!!store.get('sideOff', false));
+// Center-on picker (remembered)
+$('ctrSel').innerHTML = CFG.centers.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
+function setOrigin(id, fly){
+  const c = CFG.centers.find(x => x.id === id) || CFG.centers[0];
+  origin = c.pos; $('ctrSel').value = c.id; store.set('center', c.id);
+  drawRings(); if(fly) updateLtg();                                 // (lightning code loads later in the page)
+  if(fly){ lastUser = 0; goHome(); } else map.fitBounds(ringBounds(CFG.homeRadiusMi), {padding:[24, 24]});
+}
+$('ctrSel').addEventListener('change', e => setOrigin(e.target.value, true));
+L.DomEvent.disableClickPropagation($('ctrSel'));
+setOrigin(store.get('center', '672'), false);
 
 /* ======================== CLOCK ======================== */
 function tick(){ const d = new Date();
-  $('clk').textContent = String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'); }
+  $('hh').textContent = String(d.getHours()).padStart(2,'0'); $('mm').textContent = String(d.getMinutes()).padStart(2,'0'); }
 tick(); setInterval(tick, 1000);
 
 /* ======================== RADAR LOOP ========================
@@ -833,19 +864,21 @@ function addStrike(lat, lon, mi, t){
   const mk = L.marker([lat,lon], {interactive:false, icon:L.divIcon({className:'', iconSize:[18,18], iconAnchor:[9,9],
     html:'<svg width="18" height="18" viewBox="0 0 18 18"><path d="M10 1 3 10h5l-1 7 7-9H9l1-7Z" fill="#facc15" stroke="#000" stroke-width=".8"/></svg>'})}).addTo(groups.lightning);
   strikes.push({lat, lon, mi, t, mk});
-  if(t > loadedAt && mi > CFG.homeRadiusMi && mi <= CFG.autoZoom.outRadiusMi)   // only strikes after the page loaded, not the backlog
-    autoZoomOut(`⚡ Lightning ${mi.toFixed(0)} mi ${compass(bearing(CFG.center[0], CFG.center[1], lat, lon))}`);
+  const om = nm2mi(distNm(origin[0], origin[1], lat, lon));
+  if(t > loadedAt && om > CFG.homeRadiusMi && om <= CFG.autoZoom.outRadiusMi)   // only strikes after the page loaded, not the backlog
+    autoZoomOut(`⚡ Lightning ${om.toFixed(0)} mi ${compass(bearing(origin[0], origin[1], lat, lon))}`);
 }
 function updateLtg(){
   const now = Date.now();
   for(let i = strikes.length-1; i >= 0; i--){ const s = strikes[i], age = now - s.t;
     if(age > CFG.strikeKeepMs){ groups.lightning.removeLayer(s.mk); strikes.splice(i,1); continue; }
     const el = s.mk.getElement(); if(el) el.style.opacity = String(Math.max(.25, 1 - age/CFG.strikeKeepMs)); }
-  const c = r => strikes.filter(s => s.mi <= r).length;
+  strikes.forEach(s => { s.om = nm2mi(distNm(origin[0], origin[1], s.lat, s.lon)); });   // miles from the picked centre
+  const c = r => strikes.filter(s => s.om <= r).length;
   $('l5').textContent = c(5); $('l15').textContent = c(10); $('l30').textContent = c(15);
-  const near = strikes.reduce((a,s) => !a || s.mi < a.mi ? s : a, null), last = strikes.reduce((a,s) => !a || s.t > a.t ? s : a, null);
-  $('ltgNear').textContent = near ? `Closest ${near.mi.toFixed(1)} mi ${compass(bearing(CFG.center[0],CFG.center[1],near.lat,near.lon))} · latest ${ago(now - last.t)}` : '5 min.';
-  const b = $('ltgBanner'), in5 = strikes.filter(s => s.mi <= 5), in15 = strikes.filter(s => s.mi <= 15);
+  const near = strikes.reduce((a,s) => !a || s.om < a.om ? s : a, null), last = strikes.reduce((a,s) => !a || s.t > a.t ? s : a, null);
+  $('ltgNear').textContent = near ? `Closest ${near.om.toFixed(1)} mi ${compass(bearing(origin[0],origin[1],near.lat,near.lon))} · latest ${ago(now - last.t)}` : '';
+  const b = $('ltgBanner'), in5 = strikes.filter(s => s.om <= 5), in15 = strikes.filter(s => s.om <= 15);
   if(in5.length){ b.style.display = 'block'; b.className = 'hud red'; b.textContent = `⚡ Lightning within 5 mi · ${ago(now - Math.max(...in5.map(s => s.t)))}`; }
   else if(in15.length){ b.style.display = 'block'; b.className = 'hud'; b.textContent = `⚡ Lightning within 15 mi · ${ago(now - Math.max(...in15.map(s => s.t)))}`; }
   else b.style.display = 'none';
