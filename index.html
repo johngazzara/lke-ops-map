@@ -139,10 +139,6 @@ button{font:inherit;color:inherit;cursor:pointer}
 .grid small{display:block;color:var(--dim);font-size:11px}
 .grid span{font:600 15px var(--mono);white-space:nowrap}
 .raw{font:12px var(--mono);color:#b6c2d2;word-break:break-word}
-.stnTabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
-.stnTabs button{border:1px solid var(--line);background:#121926;border-radius:8px;padding:5px 8px;font:600 12px var(--mono);display:flex;gap:6px;align-items:center;min-height:32px}
-.stnTabs button i{width:9px;height:9px;border-radius:50%}
-.stnTabs button[aria-pressed=true]{border-color:#3b82f6;background:#1e3a5f}
 .wxTop{display:grid;grid-template-columns:132px minmax(0,1fr);gap:12px;align-items:center;margin-top:8px}
 .dial{width:132px;height:132px;display:block}
 .dialTxt{text-align:center;font:700 15px var(--mono);margin-top:2px;white-space:nowrap}
@@ -169,8 +165,7 @@ details.rawd summary::-webkit-details-marker{display:none}
 </style>
 <aside id="side">
   <section class="sec">
-    <h2><span>Station weather</span><span id="wxAge"></span></h2>
-    <div class="stnTabs" id="stnTabs"></div>
+    <h2><span>KWRI · McGuire Field</span><span id="wxAge"></span></h2>
     <div class="card" id="stnCard"><div class="raw">Loading METARs…</div></div>
     <div class="card" style="margin-top:8px">
       <h2 style="margin:0"><span>TAF · next 24 h</span><span id="tafStn"></span></h2>
@@ -452,7 +447,7 @@ $('play').addEventListener('click', () => {
 buildRadar(); setInterval(buildRadar, 10*60e3);
 
 /* ======================== WEATHER: METAR + TAF ======================== */
-let metars = {}, tafs = {}, sel = store.get('stn', CFG.primary), wxAt = 0;
+let metars = {}, tafs = {}, sel = CFG.primary, wxAt = 0;      // the card always shows the primary station (KWRI)
 const visNum = v => v == null ? null : typeof v === 'number' ? v : String(v).includes('+') ? 10 : parseFloat(v);
 function ceilingOf(clouds){ let c = null; (clouds||[]).forEach(l => { if(/BKN|OVC|OVX|VV/.test(l.cover) && l.base != null && (c===null || l.base < c)) c = l.base; }); return c; }
 function category(vis, ceil){ vis = vis==null?10:vis; ceil = ceil==null?99999:ceil;
@@ -467,16 +462,9 @@ function drawStations(){
     const html = `<div class="stn"><b style="background:${col}"></b>${esc(id)}</div>`;
     const icon = L.divIcon({className:'', html, iconSize:null, iconAnchor:[7,7]});
     if(stnMarkers[id]) stnMarkers[id].setIcon(icon);
-    else { stnMarkers[id] = L.marker([m.lat, m.lon], {icon, pane:'wx'}).addTo(groups.stations).on('click', () => selectStn(id)); }
+    else { stnMarkers[id] = L.marker([m.lat, m.lon], {icon, pane:'wx', interactive:false}).addTo(groups.stations); }
   });
 }
-function renderStnTabs(){
-  $('stnTabs').innerHTML = CFG.stations.map(id => { const m = metars[id];
-    const c = m ? CAT_COL[m._cat] : '#475569';
-    return `<button data-s="${esc(id)}" aria-pressed="${id===sel}"><i style="background:${c}"></i>${esc(id)}</button>`; }).join('');
-}
-$('stnTabs').addEventListener('click', e => { const b = e.target.closest('button'); if(b) selectStn(b.dataset.s); });
-function selectStn(id){ sel = id; store.set('stn', id); renderStnTabs(); renderStnCard(); renderTaf(); }
 const WX_WORDS = {TS:'Thunder', RA:'Rain', SN:'Snow', DZ:'Drizzle', FG:'Fog', BR:'Mist', HZ:'Haze', SH:'Showers', FZ:'Freezing', GR:'Hail', GS:'Hail', PL:'Ice pellets', UP:'Precip', SQ:'Squall', FU:'Smoke', VC:'Nearby'};
 function wxChips(str){
   return (str || '').split(/\s+/).filter(Boolean).map(tok => {
@@ -581,9 +569,8 @@ async function loadWx(){
     metars = {}; (m||[]).forEach(o => { if(metars[o.icaoId] && metars[o.icaoId].obsTime > o.obsTime) return;
       o._ceil = ceilingOf(o.clouds); o._cat = category(visNum(o.visib), o._ceil); metars[o.icaoId] = o; });
     tafs = {}; (t||[]).forEach(o => { tafs[o.icaoId] = o; });
-    if(!metars[sel]) sel = CFG.stations.find(s => metars[s]) || sel;
     wxAt = Date.now(); pill('p-wx','ok','Wx');
-    drawStations(); renderStnTabs(); renderStnCard(); renderTaf(); drawWind();
+    drawStations(); renderStnCard(); renderTaf(); drawWind();
   }catch(e){
     pill('p-wx','bad','Wx');
     if(!wxAt) $('stnCard').innerHTML = `<div class="empty">Could not reach aviationweather.gov (${esc(e.message)}). If this is a CORS block, set <code>awcBase</code> to a proxy.</div>`;
