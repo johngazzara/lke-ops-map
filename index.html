@@ -727,7 +727,7 @@ async function loadBase(){
         L.polyline(ll, {pane:'base', className:'ovl-case', color:'#0a0e16', weight:8, interactive:false}).addTo(groups.base);
         L.polyline(ll, {pane:'base', className:'ovl', color:'#f472b6', weight:4, interactive:false}).addTo(groups.base);
         if(!labelled.tracks){ labelled.tracks = 1;
-          const e = ll.reduce((a, p) => p[1] > a[1] ? p : a); majorLbl([e[0] - .0012, e[1]], 'Test Tracks', 'TRACKS').addTo(groups.base); }
+          const e = ll.reduce((a, p) => p[1] > a[1] ? p : a); majorLbl([e[0] - .0012, e[1]], 'Test Tracks', 'Tracks').addTo(groups.base); }
         return;
       }
       if(t.aeroway) return;
