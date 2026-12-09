@@ -613,8 +613,8 @@ async function loadBase(){
   try{
     const ql = `[out:json][timeout:25];(wr["landuse"="military"](${BBOX});wr["military"](${BBOX});way["aeroway"="runway"](${BBOX});way["railway"](around:3000,${CFG.center[0]},${CFG.center[1]});way["highway"]["name"~"Pinehurst",i](39.95,-74.52,40.10,-74.30););out geom;`;
     const j = CFG.worker
-      ? await cachedJSON('osm4', `${CFG.worker}/osm`)
-      : await cachedJSON('osm4', 'https://overpass-api.de/api/interpreter', {method:'POST', body:'data=' + encodeURIComponent(ql), headers:{'Content-Type':'application/x-www-form-urlencoded'}});
+      ? await cachedJSON('osm5', `${CFG.worker}/osm`)
+      : await cachedJSON('osm5', 'https://overpass-api.de/api/interpreter', {method:'POST', body:'data=' + encodeURIComponent(ql), headers:{'Content-Type':'application/x-www-form-urlencoded'}});
     const labelled = {}, [cy, cx] = CFG.center;
     const near = ll => Math.min(...ll.map(p => distNm(cy, cx, p[0], p[1])));
     const runways = (j.elements || []).filter(el => el.tags && el.tags.aeroway === 'runway' && el.geometry)
