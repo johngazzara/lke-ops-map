@@ -878,7 +878,7 @@ async function loadTraffic(){
     try{
       const j = await getJSON(f.url(la.toFixed(4), lo.toFixed(4), r), {}, 6000);
       const list = (j.ac || j.aircraft || []).map(a => Object.assign(a, {_d: distNm(la,lo,a.lat,a.lon), _b: bearing(la,lo,a.lat,a.lon)}));
-      feedIx = i; acFails = 0; health.ac = Date.now(); pill('p-ac','ok', `Traffic ${list.length}`);
+      feedIx = i; acFails = 0; health.ac = Date.now(); pill('p-ac','ok','Traffic');
       $('acDiag').textContent = ''; drawTraffic(list); return;
     }catch(e){ errs.push(f.name + ': ' + e.message); }
   }
