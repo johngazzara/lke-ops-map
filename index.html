@@ -510,7 +510,7 @@ groups.rings.clearLayers();
 [5,10,15,20].forEach(nm => {
   L.circle(origin, {radius: nm*1852, color: nm===5?'#ef4444':nm===10?'#f59e0b':nm===15?'#eab308':'#64748b', weight:1.5, dashArray:'6 6', fill:false, interactive:false}).addTo(groups.rings);
   const b = 235 * Math.PI / 180;   // lower-left, so 5/10/15 all show in the home view
-  L.marker([origin[0] + nm/60 * Math.cos(b), origin[1] + nm/60 * Math.sin(b) / Math.cos(origin[0] * Math.PI/180)], {interactive:false, icon:L.divIcon({className:'', html:`<span style="font:600 12px var(--mono);color:#f8fafc;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000">${nm} nm</span>`, iconSize:[44,16], iconAnchor:[22,8]})}).addTo(groups.rings);
+  L.marker([origin[0] + nm/60 * Math.cos(b), origin[1] + nm/60 * Math.sin(b) / Math.cos(origin[0] * Math.PI/180)], {interactive:false, icon:L.divIcon({className:'', html:`<span style="display:block;text-align:center;line-height:16px;white-space:nowrap;font:600 12px/16px var(--mono);color:#f8fafc;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000">${nm} nm</span>`, iconSize:[48,16], iconAnchor:[24,8]})}).addTo(groups.rings);
 });
 L.circleMarker(origin, {radius:5, color:'#fff', weight:2, fillColor:'#0ea5e9', fillOpacity:1, interactive:false}).addTo(groups.rings);
 }
