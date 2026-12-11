@@ -118,7 +118,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--card);color:var(--ink);border:1px solid var(--line)}
 .leaflet-popup-content{margin:10px 12px;font-size:13px}
 .pop h4{margin:0 0 4px;font-size:15px}.pop td{padding:1px 10px 1px 0}.pop td:first-child{color:var(--dim)}
-.leaflet-control-attribution{background:var(--attr)!important;color:#64748b!important;font-size:10px}
+.leaflet-control-attribution{background:transparent!important;color:rgba(203,213,225,.45)!important;font-size:8px;line-height:1.2;padding:0 4px!important}
 .leaflet-control-attribution a{color:#94a3b8!important}
 
 /* ---------- side board ---------- */
@@ -448,6 +448,7 @@ async function getJSON(url, opt, ms = 8000){
 
 /* ======================== MAP ======================== */
 const map = L.map('map', {keyboard:false, zoomControl:false, attributionControl:true, preferCanvas:false, zoomSnap:0.25, zoomDelta:0.5, wheelPxPerZoomLevel:120}).setView(CFG.center, CFG.zoom);
+map.attributionControl.setPrefix(false);   // drop the "Leaflet" link
 L.control.zoom({position:'topright'}).addTo(map);
 // The floating panels sit inside the map: keep their clicks, taps and scrolls from reaching it.
 ['top','layers','ltgBanner'].forEach(id => { L.DomEvent.disableClickPropagation($(id)); L.DomEvent.disableScrollPropagation($(id)); });
@@ -477,7 +478,7 @@ function autoZoomOut(why){
   map.flyToBounds(ringBounds(CFG.autoZoom.outRadiusNm), {padding:[8, 8], duration:1.2});
 }
 setInterval(() => { if(outUntil && Date.now() > outUntil && Date.now() - lastUser > 60e3) goHome(); }, 1000);
-const ATTR = ' · Wind: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> · Radar: <a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer</a> · ADS-B: adsb.lol / airplanes.live / adsb.fi · Wx: NWS AWC · Lightning: Blitzortung.org';
+const ATTR = ' · Open-Meteo · RainViewer · adsb.lol/airplanes.live/adsb.fi · NWS · Blitzortung';   // credits the data licences require, kept short
 let baseLayer = null;
 function setBase(style, labels){
   if(baseLayer) map.removeLayer(baseLayer);
@@ -508,7 +509,8 @@ function drawRings(){
 groups.rings.clearLayers();
 [5,10,15,20].forEach(nm => {
   L.circle(origin, {radius: nm*1852, color: nm===5?'#ef4444':nm===10?'#f59e0b':nm===15?'#eab308':'#64748b', weight:1.5, dashArray:'6 6', fill:false, interactive:false}).addTo(groups.rings);
-  L.marker([origin[0] - nm/60, origin[1]], {interactive:false, icon:L.divIcon({className:'', html:`<span style="font:600 12px var(--mono);color:#f8fafc;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000">${nm} nm</span>`, iconSize:[44,16], iconAnchor:[22,8]})}).addTo(groups.rings);
+  const b = 235 * Math.PI / 180;   // lower-left, so 5/10/15 all show in the home view
+  L.marker([origin[0] + nm/60 * Math.cos(b), origin[1] + nm/60 * Math.sin(b) / Math.cos(origin[0] * Math.PI/180)], {interactive:false, icon:L.divIcon({className:'', html:`<span style="font:600 12px var(--mono);color:#f8fafc;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000">${nm} nm</span>`, iconSize:[44,16], iconAnchor:[22,8]})}).addTo(groups.rings);
 });
 L.circleMarker(origin, {radius:5, color:'#fff', weight:2, fillColor:'#0ea5e9', fillOpacity:1, interactive:false}).addTo(groups.rings);
 }
