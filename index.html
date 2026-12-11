@@ -1108,7 +1108,7 @@ async function loadBase(){
         else at = [el.lat, el.lon];
         const pos = CFG.osmLabelPos[t.name] || (/^hangar/i.test(t.name) ? 'in' : null);
         if(txt === 'blimp'){                                             // Hindenburg memorial: airship glyph instead of text
-          posLbl(at, `<svg width="26" height="12" viewBox="0 0 34 16" style="display:block;filter:drop-shadow(0 0 2px #000)">
+          posLbl(at, `<svg width="26" height="12" viewBox="0 0 34 16" style="display:block;filter:drop-shadow(0 0 2px #000);transform:translate(10px,8px)">
             <ellipse cx="15" cy="7" rx="13" ry="5.5" fill="#e2e8f0" stroke="#0a0e16" stroke-width="1"/>
             <path d="M26 7 32 2.5V11.5Z" fill="#e2e8f0" stroke="#0a0e16" stroke-width="1"/>
             <path d="M5 7h20M15 1.6v10.8" stroke="#94a3b8" stroke-width=".8"/>
