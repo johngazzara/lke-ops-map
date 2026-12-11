@@ -286,7 +286,7 @@ details.rawd{margin-top:4px}
     <div class="card fc" id="fc"></div>
   </section>
 
-  <section class="sec">
+  <section class="sec" id="ltgSec" hidden>
     <div class="card">
       <div class="ltgRow" title="Lightning strikes in the last 15 min"><svg class="bolt" viewBox="0 0 24 24" aria-label="Lightning, last 15 min"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg><span><b id="l5">0</b>≤ 5 nm</span><span><b id="l15">0</b>≤ 10 nm</span><span><b id="l30">0</b>≤ 15 nm</span><span><b id="l20">0</b>≤ 20 nm</span>
         <span class="near" id="ltgNear"></span></div>
@@ -903,6 +903,7 @@ function updateLtg(){
   strikes.forEach(s => { s.om = distNm(origin[0], origin[1], s.lat, s.lon); });   // nautical miles from the picked centre
   const c = r => strikes.filter(s => s.om <= r).length;
   $('l5').textContent = c(5); $('l15').textContent = c(10); $('l30').textContent = c(15); $('l20').textContent = c(20);
+  const showLtg = c(20) > 0; if($('ltgSec').hidden === showLtg){ $('ltgSec').hidden = !showLtg; fitList(); }   // card only while strikes are within 20 nm
   const near = strikes.reduce((a,s) => !a || s.om < a.om ? s : a, null), last = strikes.reduce((a,s) => !a || s.t > a.t ? s : a, null);
   $('ltgNear').textContent = near ? `Closest ${near.om.toFixed(1)} nm ${compass(bearing(origin[0],origin[1],near.lat,near.lon))} · latest ${ago(now - last.t)}` : '';
   const b = $('ltgBanner'), in5 = strikes.filter(s => s.om <= 5), in15 = strikes.filter(s => s.om <= 15);
