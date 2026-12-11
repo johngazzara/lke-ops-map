@@ -290,12 +290,12 @@ details.rawd{margin-top:4px}
     </div>
   </section>
 
-  <section class="sec" id="cdSec" hidden><div class="card cdRow" id="cd"></div></section>
 
   <section class="sec" id="alertSec" hidden>
-    <h2><span>NWS alerts</span><span id="alCount"></span></h2>
-    <div id="alerts"><div class="empty">Checking…</div></div>
+    <div id="alerts"></div>
   </section>
+
+  <section class="sec" id="cdSec" hidden><div class="card cdRow" id="cd"></div></section>
 
   <section class="sec" id="trafficSec">
     <div id="acDiag" style="font-size:11px;color:var(--dim);margin:-4px 0 6px"></div>
@@ -1282,11 +1282,10 @@ async function loadAlerts(){
     const f = j.features || [];
     groups.alerts.clearLayers();
     f.forEach(x => { if(x.geometry) L.geoJSON(x.geometry, {style:{color:'#f59e0b', weight:2, fillOpacity:.08, dashArray:'4 4'}}).bindPopup(`<b>${esc(x.properties.event)}</b><br>${esc(x.properties.headline||'')}`).addTo(groups.alerts); });
-    $('alCount').textContent = f.length ? f.length + ' active' : '';
     $('alerts').innerHTML = f.length ? f.map(x => { const p = x.properties;
-      return `<div class="alert"><b>${esc(p.event)}</b><small>until ${esc(p.ends||p.expires ? new Date(p.ends||p.expires).toLocaleString([], {weekday:'short',hour:'2-digit',minute:'2-digit'}) : '—')}</small></div>`; }).join('')
+      return `<div class="alert"><b>NWS ${esc(p.event)}</b><small>until ${esc(p.ends||p.expires ? new Date(p.ends||p.expires).toLocaleString([], {weekday:'short',hour:'2-digit',minute:'2-digit'}) : '—')}</small></div>`; }).join('')
       : '';
-    $('alertSec').hidden = !f.length;
+    $('alertSec').hidden = !f.length; fitList();
   }catch(e){ $('alertSec').hidden = true; }
 }
 loadAlerts(); setInterval(loadAlerts, CFG.alertPollMs);
