@@ -256,6 +256,9 @@ details.rawd summary::-webkit-details-marker{display:none}
 .tafKey{display:none}
 details.rawd{margin-top:4px}
 .ltgRow{display:flex;gap:14px;align-items:baseline;flex-wrap:wrap;font-size:11px;color:var(--dim)}
+.cdRow{display:flex;justify-content:space-around;gap:14px;flex-wrap:wrap;align-items:baseline;font-size:12px;color:var(--dim)}
+.cdRow span{display:flex;align-items:baseline;gap:5px}.cdRow i{font-style:normal;font-size:18px;align-self:center}
+.cdRow b{font:700 22px var(--mono);color:var(--ink)}
 .ltgRow .bolt{width:22px;height:22px;fill:#facc15;align-self:center;flex:none}
 .ltgRow b{font:700 18px var(--mono);color:var(--ink);margin-right:3px}
 .ltgRow .near{margin-left:auto;font-size:12px;color:var(--ink)}
@@ -282,10 +285,12 @@ details.rawd{margin-top:4px}
 
   <section class="sec">
     <div class="card">
-      <div class="ltgRow" title="Lightning strikes in the last 15 min"><svg class="bolt" viewBox="0 0 24 24" aria-label="Lightning, last 15 min"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg><span><b id="l5">0</b>≤ 5 mi</span><span><b id="l15">0</b>≤ 10 mi</span><span><b id="l30">0</b>≤ 15 mi</span>
+      <div class="ltgRow" title="Lightning strikes in the last 15 min"><svg class="bolt" viewBox="0 0 24 24" aria-label="Lightning, last 15 min"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg><span><b id="l5">0</b>≤ 5 nm</span><span><b id="l15">0</b>≤ 10 nm</span><span><b id="l30">0</b>≤ 15 nm</span>
         <span class="near" id="ltgNear"></span></div>
     </div>
   </section>
+
+  <section class="sec" id="cdSec" hidden><div class="card cdRow" id="cd"></div></section>
 
   <section class="sec" id="alertSec" hidden>
     <h2><span>NWS alerts</span><span id="alCount"></span></h2>
@@ -293,7 +298,6 @@ details.rawd{margin-top:4px}
   </section>
 
   <section class="sec" id="trafficSec">
-    <h2><span>Traffic · nearest first</span><span id="acCount"></span></h2>
     <div id="acDiag" style="font-size:11px;color:var(--dim);margin:-4px 0 6px"></div>
     <div class="list" id="acList"><div class="empty">Waiting for ADS-B…</div></div>
   </section>
@@ -383,7 +387,13 @@ const CFG = {
   wxPollMs: 5 * 60e3,
   alertPollMs: 2 * 60e3,
   strikeKeepMs: 15 * 60e3,
-  ltgRadiusMi: 25,
+  ltgRadiusNm: 25,
+  // Day countdowns under the lightning card. date = local YYYY-MM-DD; yearly:true rolls over to next year.
+  // A one-off countdown shows "today" on the day and disappears after it.
+  countdowns: [
+    {label:'John Gray', date:'2027-01-31', icon:'🏠'},   // days until he's back
+    {label:'Christmas',      date:'12-25', yearly:true, icon:'🎄'}
+  ],
   // If aviationweather.gov blocks the browser (CORS), point this at a proxy that forwards to it,
   // e.g. 'https://your-worker.workers.dev/awc' -> https://aviationweather.gov/api/data
   awcBase: 'https://lke-ops.johnmariogazzara.workers.dev/awc',   // Worker relays aviationweather.gov (blocked from browsers)
@@ -812,7 +822,7 @@ function drawTraffic(list){
   });
   for(const [hex,o] of ac){ if(!seen.has(hex)){ groups.traffic.removeLayer(o.m); groups.trails.removeLayer(o.line); ac.delete(hex); } }
   const sorted = [...ac.values()].map(o => o.a).sort((x,y) => x._d - y._d);
-  $('acCount').textContent = sorted.length + ' tracks';
+
   $('acList').innerHTML = sorted.length ? sorted.slice(0,25).map(a => {
     const mil = (a.dbFlags&1)===1, emer = /^(7500|7600|7700)$/.test(a.squawk||'');
     const alt = a.alt_baro === 'ground' ? 'GND' : a.alt_baro!=null ? Number(a.alt_baro).toLocaleString()+' ft' : '--';
@@ -859,7 +869,7 @@ function connectLtg(){
   ws.onopen = () => { ws.send('{"a":111}'); pill('p-ltg','ok','Lightning'); };
   ws.onmessage = ev => { ltgMsgs++;
     try{ const d = JSON.parse(lzw(ev.data)); if(d.lat == null) return;
-      const mi = nm2mi(distNm(CFG.center[0], CFG.center[1], d.lat, d.lon)); if(mi > CFG.ltgRadiusMi) return;
+      const mi = nm2mi(distNm(CFG.center[0], CFG.center[1], d.lat, d.lon)); if(mi > nm2mi(CFG.ltgRadiusNm)) return;
       addStrike(d.lat, d.lon, mi, Math.min(Date.now(), d.time ? d.time/1e6 : Date.now())); }catch(e){} };
   ws.onclose = () => { pill('p-ltg','bad','Lightning'); setTimeout(connectLtg, 5000); };
   ws.onerror = () => { try{ ws.close(); }catch(e){} };
@@ -877,17 +887,32 @@ function updateLtg(){
   for(let i = strikes.length-1; i >= 0; i--){ const s = strikes[i], age = now - s.t;
     if(age > CFG.strikeKeepMs){ groups.lightning.removeLayer(s.mk); strikes.splice(i,1); continue; }
     const el = s.mk.getElement(); if(el) el.style.opacity = String(Math.max(.25, 1 - age/CFG.strikeKeepMs)); }
-  strikes.forEach(s => { s.om = nm2mi(distNm(origin[0], origin[1], s.lat, s.lon)); });   // miles from the picked centre
+  strikes.forEach(s => { s.om = distNm(origin[0], origin[1], s.lat, s.lon); });   // nautical miles from the picked centre
   const c = r => strikes.filter(s => s.om <= r).length;
   $('l5').textContent = c(5); $('l15').textContent = c(10); $('l30').textContent = c(15);
   const near = strikes.reduce((a,s) => !a || s.om < a.om ? s : a, null), last = strikes.reduce((a,s) => !a || s.t > a.t ? s : a, null);
-  $('ltgNear').textContent = near ? `Closest ${near.om.toFixed(1)} mi ${compass(bearing(origin[0],origin[1],near.lat,near.lon))} · latest ${ago(now - last.t)}` : '';
+  $('ltgNear').textContent = near ? `Closest ${near.om.toFixed(1)} nm ${compass(bearing(origin[0],origin[1],near.lat,near.lon))} · latest ${ago(now - last.t)}` : '';
   const b = $('ltgBanner'), in5 = strikes.filter(s => s.om <= 5), in15 = strikes.filter(s => s.om <= 15);
-  if(in5.length){ b.style.display = 'block'; b.className = 'hud red'; b.textContent = `⚡ Lightning within 5 mi · ${ago(now - Math.max(...in5.map(s => s.t)))}`; }
-  else if(in15.length){ b.style.display = 'block'; b.className = 'hud'; b.textContent = `⚡ Lightning within 15 mi · ${ago(now - Math.max(...in15.map(s => s.t)))}`; }
+  if(in5.length){ b.style.display = 'block'; b.className = 'hud red'; b.textContent = `⚡ Lightning within 5 nm · ${ago(now - Math.max(...in5.map(s => s.t)))}`; }
+  else if(in15.length){ b.style.display = 'block'; b.className = 'hud'; b.textContent = `⚡ Lightning within 15 nm · ${ago(now - Math.max(...in15.map(s => s.t)))}`; }
   else b.style.display = 'none';
 }
 connectLtg(); setInterval(updateLtg, 5000);
+
+/* Day countdowns (CFG.countdowns): whole days from today's local date. */
+function drawCountdowns(){
+  const t = new Date(), today = new Date(t.getFullYear(), t.getMonth(), t.getDate());
+  const rows = CFG.countdowns.map(c => {
+    const p = c.date.split('-').map(Number);
+    let d = c.yearly ? new Date(today.getFullYear(), p[0]-1, p[1]) : new Date(p[0], p[1]-1, p[2]);
+    if(c.yearly && d < today) d = new Date(today.getFullYear()+1, p[0]-1, p[1]);
+    const n = Math.round((d - today) / 864e5);
+    if(n < 0) return '';
+    return `<span title="${esc(c.label)}"><i>${c.icon || ''}</i><b>${n ? n : 'Today'}</b>${n ? 'd' : ''}&nbsp;${esc(c.label)}</span>`;
+  }).join('');
+  $('cd').innerHTML = rows; $('cdSec').hidden = !rows;
+}
+drawCountdowns(); setInterval(drawCountdowns, 10 * 60e3);
 
 /* ======================== WIND LAYER ========================
    Arrows blow the way the wind goes; length and colour scale with speed (gusts set the colour).
