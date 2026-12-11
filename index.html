@@ -209,7 +209,7 @@ details.rawd summary::-webkit-details-marker{display:none}
 .taf div{height:44px;border-radius:3px;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}
 .taf div.t::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(45deg,transparent 0 3px,rgba(0,0,0,.4) 3px 6px);border-radius:3px;pointer-events:none}
 .taf svg{width:11px;height:11px;display:block}
-.taf b{font:700 9px var(--mono);color:#0a0e16;line-height:1}
+.taf b{font:700 9px var(--mono);color:#0a0e16;line-height:1;white-space:nowrap;letter-spacing:-.6px;position:relative;z-index:1}
 .tafAx{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));font:11px var(--mono);color:var(--dim);margin-top:3px}
 .tafKey{display:flex;gap:10px;flex-wrap:wrap;font-size:11px;color:var(--dim);margin-top:6px}
 .tafKey i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;vertical-align:-1px}
@@ -711,14 +711,15 @@ function renderTaf(){
   $('tafStn').textContent = t ? sel : '';
   if(!t){ $('tafStrip').innerHTML = ''; $('tafAx').innerHTML = ''; $('tafRaw').textContent = `${sel} does not issue a TAF, or none is current.`; return; }
   const start = Math.floor(Date.now()/3600e3)*3600e3, order = ['VFR','MVFR','IFR','LIFR'];
-  let cells = '';
+  let cells = '', prevSp = null;
   for(let h=0; h<24; h++){
     const x = tafCatAt(t.fcsts||[], start + h*3600e3 + 1, true), base = x.base, tempo = x.tempo;
     const worse = tempo && order.indexOf(tempo) > order.indexOf(base) ? tempo : null;
     const c = base ? CAT_COL[base] : '#1f2937';
     const arrow = typeof x.wdir === 'number' && x.wspd > 0
       ? `<svg viewBox="-6 -6 12 12" style="transform:rotate(${x.wdir + 180}deg)"><path d="M0-5 4 3 0 1-4 3Z" fill="#0a0e16"/></svg>` : '<svg viewBox="-6 -6 12 12"></svg>';
-    const sp = x.wspd == null ? '' : (x.wspd === 0 ? '0' : x.wspd) + (x.wgst ? 'G' : '');
+    const spAll = x.wspd == null ? '' : (x.wspd === 0 ? '0' : x.wspd) + (x.wgst ? 'G' : '');
+    const sp = spAll === prevSp ? '' : spAll; prevSp = spAll;   // print the speed only where it changes (boxes are narrow)
     cells += `<div class="${worse?'t':''}" style="background:${worse ? CAT_COL[worse] : c}" title="${new Date(start+h*3600e3).toLocaleTimeString([], {hour:'numeric'})} ${base||'n/a'}${worse?' (TEMPO/PROB '+worse+')':''}${x.wspd != null ? ' · wind ' + (x.wdir ?? '') + '° ' + x.wspd + (x.wgst ? 'G' + x.wgst : '') + ' kt' : ''}">${arrow}<b>${sp}</b></div>`;
   }
   $('tafStrip').innerHTML = cells;
