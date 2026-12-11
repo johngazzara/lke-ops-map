@@ -237,7 +237,8 @@ details.rawd summary::-webkit-details-marker{display:none}
 .row b{font:600 13px var(--mono)} .row small{color:var(--dim);display:block;font-size:11px}
 .row .n{font:13px var(--mono);text-align:right;white-space:nowrap}
 .mil{color:var(--mil)}.emer{color:#f87171}
-.alert{border-left:4px solid var(--warn);padding:8px 10px;background:var(--card);border-radius:6px;margin-bottom:6px}
+.alert{display:flex;align-items:center;gap:10px;padding:8px 10px;background:var(--card);border:1px solid var(--line);border-radius:8px;margin-bottom:6px}
+.alert .ico{width:26px;height:26px;flex:none;stroke:var(--warn);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .alert b{display:block}.alert small{color:var(--dim)}
 .empty{color:var(--dim);font-size:13px;padding:6px 2px}
 .notam{font:12px var(--mono);color:var(--rawInk);padding:8px 0;border-bottom:1px solid var(--line)}
@@ -256,11 +257,13 @@ details.rawd summary::-webkit-details-marker{display:none}
 .tafKey{display:none}
 details.rawd{margin-top:4px}
 .ltgRow{display:flex;justify-content:center;gap:14px;align-items:baseline;flex-wrap:wrap;font-size:11px;color:var(--dim)}
+.cdRow .ico{width:22px;height:22px;flex:none;align-self:center;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .cdRow{display:flex;justify-content:space-around;gap:14px;flex-wrap:wrap;align-items:baseline;font-size:12px;color:var(--dim)}
 .cdRow span{display:flex;align-items:baseline;gap:5px}.cdRow i{font-style:normal;font-size:18px;align-self:center}
 .cdRow b{font:700 22px var(--mono);color:var(--ink)}
 .ltgRow .bolt{width:22px;height:22px;fill:#facc15;align-self:center;flex:none}
 .ltgRow b{font:700 18px var(--mono);color:var(--ink);margin-right:3px}
+.ltgRow .near:empty{display:none}
 .ltgRow .near{flex-basis:100%;text-align:center;font-size:12px;color:var(--ink)}
 #trafficSec{flex:1;min-height:0;display:flex;flex-direction:column}#trafficSec[hidden]{display:none}
 #acList{flex:1;min-height:0;overflow:hidden;position:relative}
@@ -391,8 +394,8 @@ const CFG = {
   // Day countdowns under the lightning card. date = local YYYY-MM-DD; yearly:true rolls over to next year.
   // A one-off countdown shows "today" on the day and disappears after it.
   countdowns: [
-    {label:'John Gray', date:'2027-01-31', icon:'🏠'},   // days until he's back
-    {label:'Christmas',      date:'12-25', yearly:true, icon:'🎄'}
+    {label:'John Gray', date:'2027-01-31', icon:'home'},   // days until he's back
+    {label:'Christmas',      date:'12-25', yearly:true, icon:'tree'}
   ],
   // If aviationweather.gov blocks the browser (CORS), point this at a proxy that forwards to it,
   // e.g. 'https://your-worker.workers.dev/awc' -> https://aviationweather.gov/api/data
@@ -917,6 +920,34 @@ if(new URLSearchParams(location.search).get('demo') === 'ltg') setTimeout(() => 
   lastUser = 0; addStrike(lat, lon, nm2mi(15), Date.now()); updateLtg();
 }, 35e3);
 
+/* ======================== ICONS (line SVGs, 24x24) ======================== */
+const ICON = {
+  home:    '<path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
+  tree:    '<path d="M12 3 7 9h3l-4 5h3l-4 5h14l-4-5h3l-4-5h3z"/><path d="M12 19v3"/>',
+  flood:   '<path d="M2 9c2-1.5 3.5-1.5 5 0s3.5 1.5 5 0 3.5-1.5 5 0 3.5 1.5 5 0"/><path d="M2 14c2-1.5 3.5-1.5 5 0s3.5 1.5 5 0 3.5-1.5 5 0 3.5 1.5 5 0"/><path d="M2 19c2-1.5 3.5-1.5 5 0s3.5 1.5 5 0 3.5-1.5 5 0 3.5 1.5 5 0"/>',
+  fog:     '<path d="M4 8h16"/><path d="M2 12h14"/><path d="M6 16h16"/><path d="M4 20h12"/>',
+  wind:    '<path d="M3 9h11a3 3 0 1 0-3-3"/><path d="M3 15h15a3 3 0 1 1-3 3"/><path d="M3 12h8"/>',
+  snow:    '<path d="M12 2v20M4 7l16 10M20 7 4 17"/><path d="m9 4 3 2 3-2M9 20l3-2 3 2"/>',
+  storm:   '<path d="M7 16a5 5 0 1 1 1-9.9A6 6 0 0 1 19 9a4 4 0 0 1-1 7.9"/><path d="m13 12-3 5h4l-3 5"/>',
+  tornado: '<path d="M3 4h18"/><path d="M5 8h14"/><path d="M8 12h10"/><path d="M10 16h6"/><path d="M12 20h2"/>',
+  heat:    '<path d="M14 14.8V4a2 2 0 0 0-4 0v10.8a4 4 0 1 0 4 0z"/><path d="M12 9v8"/>',
+  fire:    '<path d="M12 22c4 0 7-3 7-7 0-4-3-6-4-10-2 2-3 4-3 6-1-1-2-2-2-4-3 3-5 5-5 8 0 4 3 7 7 7z"/>',
+  warn:    '<path d="M12 3 2 21h20z"/><path d="M12 10v5M12 18v.5"/>'
+};
+const icon = (k, col) => `<svg class="ico" viewBox="0 0 24 24"${col ? ` style="stroke:${col}"` : ''}>${ICON[k] || ICON.warn}</svg>`;
+function alertIcon(ev){
+  ev = (ev || '').toLowerCase();
+  if(/flood|surf|rip|surge|tsunami|marine|high water/.test(ev)) return 'flood';
+  if(/tornado/.test(ev)) return 'tornado';
+  if(/thunder|lightning/.test(ev)) return 'storm';
+  if(/fog|smoke|dust|visib/.test(ev)) return 'fog';
+  if(/winter|snow|ice|blizzard|freez|frost|sleet|cold|chill/.test(ev)) return 'snow';
+  if(/wind|gale|hurricane|tropical/.test(ev)) return 'wind';
+  if(/heat/.test(ev)) return 'heat';
+  if(/fire|red flag/.test(ev)) return 'fire';
+  return 'warn';
+}
+
 /* Day countdowns (CFG.countdowns): whole days from today's local date. */
 function drawCountdowns(){
   const t = new Date(), today = new Date(t.getFullYear(), t.getMonth(), t.getDate());
@@ -926,7 +957,7 @@ function drawCountdowns(){
     if(c.yearly && d < today) d = new Date(today.getFullYear()+1, p[0]-1, p[1]);
     const n = Math.round((d - today) / 864e5);
     if(n < 0) return '';
-    return `<span title="${esc(c.label)}"><i>${c.icon || ''}</i><b>${n ? n : 'Today'}</b>${n ? 'd' : ''}&nbsp;${esc(c.label)}</span>`;
+    return `<span title="${esc(c.label)}">${ICON[c.icon] ? icon(c.icon, c.icon === 'tree' ? '#4ade80' : '#93c5fd') : ''}<b>${n ? n : 'Today'}</b>${n ? 'd' : ''}&nbsp;${esc(c.label)}</span>`;
   }).join('');
   $('cd').innerHTML = rows; $('cdSec').hidden = !rows;
 }
@@ -1283,7 +1314,7 @@ async function loadAlerts(){
     groups.alerts.clearLayers();
     f.forEach(x => { if(x.geometry) L.geoJSON(x.geometry, {style:{color:'#f59e0b', weight:2, fillOpacity:.08, dashArray:'4 4'}}).bindPopup(`<b>${esc(x.properties.event)}</b><br>${esc(x.properties.headline||'')}`).addTo(groups.alerts); });
     $('alerts').innerHTML = f.length ? f.map(x => { const p = x.properties;
-      return `<div class="alert"><b>NWS ${esc(p.event)}</b><small>until ${esc(p.ends||p.expires ? new Date(p.ends||p.expires).toLocaleString([], {weekday:'short',hour:'2-digit',minute:'2-digit'}) : '—')}</small></div>`; }).join('')
+      return `<div class="alert">${icon(alertIcon(p.event))}<div><b>NWS ${esc(p.event)}</b><small>until ${esc(p.ends||p.expires ? new Date(p.ends||p.expires).toLocaleString([], {weekday:'short',hour:'2-digit',minute:'2-digit'}) : '—')}</small></div></div>`; }).join('')
       : '';
     $('alertSec').hidden = !f.length; fitList();
   }catch(e){ $('alertSec').hidden = true; }
