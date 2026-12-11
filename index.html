@@ -49,16 +49,16 @@ button{font:inherit;color:inherit;cursor:pointer}
 
 /* ---------- floating map chrome ---------- */
 .hud{position:absolute;z-index:500;background:var(--panel);border:1px solid var(--line);border-radius:10px;backdrop-filter:blur(6px);box-shadow:0 6px 24px rgba(0,0,0,.35)}
-#top{top:12px;left:12px;padding:10px 14px;display:flex;gap:18px;align-items:center;flex-wrap:wrap;max-width:calc(100% - 24px)}
+#top{top:12px;left:12px;padding:7px 12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;max-width:calc(100% - 24px)}
 #top h1{margin:0;font-size:17px;font-weight:700;letter-spacing:.2px}
-#top .brand{display:flex;align-items:center;gap:9px}#top .brand img{height:32px;width:auto;display:block}
+#top .brand{display:flex;align-items:center;gap:7px}#top .brand img{height:28px;width:auto;display:block}
 .clk{font:700 18px var(--mono)}
 /* blinking colon: a stepped animation on one character (no continuous repainting) */
 @keyframes blink{50%{opacity:0}}
 .clk .colon{animation:blink 2s steps(1) infinite}
 .dt{font:700 18px var(--mono)} .clk small{color:var(--dim);font-weight:400;margin-left:6px}
-.pills{display:flex;gap:6px;flex-wrap:wrap}
-.pill{font-size:12px;padding:3px 8px;border-radius:99px;background:var(--pillbg);color:var(--dim);display:flex;gap:6px;align-items:center;white-space:nowrap}
+.pills{display:flex;gap:3px;flex-wrap:wrap}
+.pill{font-size:12px;padding:2px 6px;border-radius:99px;background:var(--pillbg);color:var(--dim);display:flex;gap:4px;align-items:center;white-space:nowrap}
 .pill i{width:7px;height:7px;border-radius:50%;background:#475569;display:inline-block}
 .pill.ok i{background:var(--vfr)} .pill.bad i{background:var(--ifr)} .pill.wait i{background:var(--warn)}
 #ltgBanner{top:70px;left:12px;padding:10px 14px;font-weight:700;display:none;border-color:var(--bolt);color:#111;background:var(--bolt)}
