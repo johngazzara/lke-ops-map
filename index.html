@@ -55,7 +55,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 .clk{font:700 18px var(--mono)}
 /* blinking colon: a stepped animation on one character (no continuous repainting) */
 @keyframes blink{50%{opacity:0}}
-.clk .colon{animation:blink 1s steps(1) infinite} .clk small{color:var(--dim);font-weight:400;margin-left:6px}
+.clk .colon{animation:blink 2s steps(1) infinite}
+.dt{font:600 14px var(--mono);color:var(--dim)} .clk small{color:var(--dim);font-weight:400;margin-left:6px}
 .pills{display:flex;gap:6px;flex-wrap:wrap}
 .pill{font-size:12px;padding:3px 8px;border-radius:99px;background:var(--pillbg);color:var(--dim);display:flex;gap:6px;align-items:center;white-space:nowrap}
 .pill i{width:7px;height:7px;border-radius:50%;background:#475569;display:inline-block}
@@ -132,7 +133,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 <div id="map">
   <div id="top" class="hud">
     <h1 class="brand"><img src="assets/nawcad-logo.png" alt="NAWC Aircraft Division" height="32">LKE Ops Map</h1>
-    <div class="clk" id="clk"><span id="hh">--</span><span class="colon">:</span><span id="mm">--</span></div>
+    <div class="dt" id="dt"></div><div class="clk" id="clk"><span id="hh">--</span><span class="colon">:</span><span id="mm">--</span></div>
     <div class="pills">
       <span class="pill wait" id="p-wx"><i></i>Wx</span>
       <span class="pill wait" id="p-rdr"><i></i>Radar</span>
@@ -576,7 +577,7 @@ setOrigin(store.get('center', '672'), false);
 
 /* ======================== CLOCK ======================== */
 function tick(){ const d = new Date();
-  $('hh').textContent = String(d.getHours()).padStart(2,'0'); $('mm').textContent = String(d.getMinutes()).padStart(2,'0'); }
+  $('dt').textContent = d.toLocaleDateString([], {weekday:'short', day:'numeric', month:'short'}); $('hh').textContent = String(d.getHours()).padStart(2,'0'); $('mm').textContent = String(d.getMinutes()).padStart(2,'0'); }
 tick(); setInterval(tick, 1000);
 
 /* ======================== RADAR LOOP ========================
