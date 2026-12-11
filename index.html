@@ -263,7 +263,7 @@ details.rawd{margin-top:4px}
 .ltgRow b{font:700 18px var(--mono);color:var(--ink);margin-right:3px}
 .ltgRow .near{flex-basis:100%;text-align:center;font-size:12px;color:var(--ink)}
 #trafficSec{flex:1;min-height:0;display:flex;flex-direction:column}#trafficSec[hidden]{display:none}
-#acList{flex:1;min-height:0;overflow:hidden}
+#acList{flex:1;min-height:0;overflow:hidden;position:relative}
 .row{padding:5px 2px;gap:8px}
 .row small{display:inline;margin-left:6px}
 .alert{padding:6px 9px;margin-bottom:4px}
@@ -829,7 +829,15 @@ function drawTraffic(list){
     return `<button class="row" data-h="${esc(a.hex)}"><span><b class="${emer?'emer':''}" style="${emer ? '' : 'color:' + (mil ? 'var(--mil)' : acTextCol(a.alt_baro))}">${esc((a.flight||'').trim() || a.hex.toUpperCase())}</b><small>${esc(a.t||'unknown type')}${mil?' · military':''}${emer?' · SQK '+esc(a.squawk):''}</small></span>
       <span class="n">${esc(alt)}</span><span class="n">${a._d.toFixed(1)} nm ${compass(a._b)}</span></button>`; }).join('')
     : '<div class="empty">No aircraft reporting position in range.</div>';
+  fitList();
 }
+/* Show only whole rows: hide any aircraft row that would be cut off at the bottom of the panel. */
+function fitList(){
+  const L = $('acList'), h = L.clientHeight;
+  for(const r of L.children){ r.style.visibility = ''; r.style.display = ''; }
+  for(const r of L.children) if(r.offsetTop + r.offsetHeight > h + 1) r.style.display = 'none';
+}
+addEventListener('resize', () => fitList());
 $('acList').addEventListener('click', e => { const b = e.target.closest('.row'); if(!b) return; const o = ac.get(b.dataset.h); if(!o) return;
   if(!state.traffic){ state.traffic = true; store.set('layers', state); applyLayers(); }
   map.setView(o.m.getLatLng(), Math.max(map.getZoom(), 11)); o.m.openPopup(); });
