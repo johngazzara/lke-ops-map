@@ -238,6 +238,7 @@ details.rawd summary::-webkit-details-marker{display:none}
 .row .n{font:13px var(--mono);text-align:right;white-space:nowrap}
 .mil{color:var(--mil)}.emer{color:#f87171}
 .alert{display:flex;align-items:center;gap:10px;padding:8px 10px;background:var(--card);border:1px solid var(--line);border-radius:8px;margin-bottom:6px}
+.big .nr{font:600 10px var(--mono);color:var(--dim);border:1px solid var(--line);border-radius:4px;padding:1px 5px;text-transform:uppercase;letter-spacing:.5px}
 .alert .ico{width:26px;height:26px;flex:none;stroke:var(--warn);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .alert b{display:block}.alert small{color:var(--dim)}
 .empty{color:var(--dim);font-size:13px;padding:6px 2px}
@@ -384,7 +385,9 @@ const CFG = {
   magVar: 12.6,                             // magnetic variation (°W) at Lakehurst; runway numbers are magnetic
   ralsSE: [40.01647, -74.37534],            // the mapped RALS line stops ~1 km short; extend it to the pavement end
   stations: ['KNEL','KWRI','KMJX','KBLM','KACY','KTTN'],
-  primary: 'KWRI',
+  primary: 'KWRI',          // fallback for the card when no station has a fresh report
+  homeField: 'KNEL',        // our own field; the card says "nearest reporting" when it is showing another station
+  freshMin: 90,             // a METAR older than this is not used to pick the card's station
   trafficRadiusNm: 25,                     // covers the 20 nm zoom-out with margin; less to draw
   trafficPollMs: 5000,
   wxPollMs: 5 * 60e3,
@@ -564,7 +567,7 @@ $('ctrSel').innerHTML = CFG.centers.map(c => `<option value="${esc(c.id)}">${esc
 function setOrigin(id, fly){
   const c = CFG.centers.find(x => x.id === id) || CFG.centers[0];
   origin = c.pos; $('ctrSel').value = c.id; store.set('center', c.id);
-  drawRings(); if(fly) updateLtg();                                 // (lightning code loads later in the page)
+  drawRings(); if(fly){ updateLtg(); refreshSel(); }                                 // (lightning code loads later in the page)
   if(fly){ lastUser = 0; goHome(); } else map.fitBounds(ringBounds(CFG.homeRadiusNm), {padding:[24, 24]});
 }
 $('ctrSel').addEventListener('change', e => setOrigin(e.target.value, true));
@@ -618,7 +621,19 @@ $('play').addEventListener('click', () => {
 buildRadar(); setInterval(buildRadar, 10*60e3);
 
 /* ======================== WEATHER: METAR + TAF ======================== */
-let metars = {}, tafs = {}, sel = CFG.primary, wxAt = 0;      // the card always shows the primary station (KWRI)
+let metars = {}, tafs = {}, sel = CFG.primary, tafSel = CFG.primary, wxAt = 0;
+/* Card station: KNEL when it has a METAR under CFG.freshMin old, else KWRI, else the nearest station that is reporting.
+   TAF: that station's TAF, else KWRI's, else the nearest one. */
+function pickStation(){
+  const now = Date.now() / 1000, d = m => distNm(origin[0], origin[1], m.lat, m.lon);
+  const ok = Object.values(metars).filter(m => m.lat != null && m.obsTime && now - m.obsTime < CFG.freshMin * 60).sort((a, b) => d(a) - d(b));
+  // KNEL first, then KWRI (same base, 24/7); only if both are silent, the nearest station that is reporting.
+  const pref = [CFG.homeField, CFG.primary].find(id => ok.some(m => m.icaoId === id));
+  sel = pref || (ok.length ? ok[0].icaoId : CFG.primary);
+  const withTaf = Object.values(tafs).filter(t => t.lat != null).sort((a, b) => d(a) - d(b));
+  tafSel = tafs[sel] ? sel : tafs[CFG.primary] ? CFG.primary : withTaf.length ? withTaf[0].icaoId : sel;
+}
+function refreshSel(){ pickStation(); renderStnCard(); renderTaf(); }
 const visNum = v => v == null ? null : typeof v === 'number' ? v : String(v).includes('+') ? 10 : parseFloat(v);
 function ceilingOf(clouds){ let c = null; (clouds||[]).forEach(l => { if(/BKN|OVC|OVX|VV/.test(l.cover) && l.base != null && (c===null || l.base < c)) c = l.base; }); return c; }
 function category(vis, ceil){ vis = vis==null?10:vis; ceil = ceil==null?99999:ceil;
@@ -626,13 +641,19 @@ function category(vis, ceil){ vis = vis==null?10:vis; ceil = ceil==null?99999:ce
 const windTxt = o => o.wspd == null ? '--' : o.wspd === 0 ? 'Calm' : `${o.wdir==='VRB'?'VRB':String(o.wdir).padStart(3,'0')}@${o.wspd}${o.wgst?'G'+o.wgst:''}`;
 
 const stnMarkers = {};
+let knelPos = null;   // centre of the KNEL runways (from the OSM data); used when KNEL has no current METAR
 function drawStations(){
   CFG.stations.forEach(id => {
-    const m = metars[id]; if(!m || m.lat == null) return;
+    let m = metars[id];
+    if(id === CFG.homeField && (!m || m.lat == null)){          // KNEL silent: still show its dot, coloured by KWRI (same base)
+      if(!knelPos) return; const w = metars[CFG.primary];
+      m = {lat: knelPos[0], lon: knelPos[1], _cat: w ? w._cat : 'VFR'};
+    }
+    if(!m || m.lat == null) return;
     const cat = m._cat, col = CAT_COL[cat];
     const html = `<div class="stn"><b style="background:${col}"></b>${esc(id)}</div>`;
     const icon = L.divIcon({className:'', html, iconSize:null, iconAnchor:[7,7]});
-    if(stnMarkers[id]) stnMarkers[id].setIcon(icon);
+    if(stnMarkers[id]) stnMarkers[id].setIcon(icon).setLatLng([m.lat, m.lon]);
     else { stnMarkers[id] = L.marker([m.lat, m.lon], {icon, pane:'wx', interactive:false}).addTo(groups.stations); }
   });
 }
@@ -688,6 +709,7 @@ function renderStnCard(){
   const spreadCol = spread == null ? '#475569' : spread <= 2 ? '#ef4444' : spread <= 4 ? '#f59e0b' : '#22c55e';
   const wind = m.wspd == null ? '--' : m.wspd === 0 ? 'Calm' : `${m.wdir === 'VRB' ? 'VRB' : String(m.wdir).padStart(3,'0') + '°'} ${m.wspd}${m.wgst ? 'G' + m.wgst : ''} kt`;
   $('stnCard').innerHTML = `<div class="big"><span class="id">${esc(sel)}</span>
+    ${sel !== CFG.homeField ? '<span class="nr" title="' + esc(CFG.homeField) + ' is not reporting">' + esc(CFG.homeField) + ' off</span>' : ''}
     <span class="cat" style="background:${CAT_COL[m._cat]}">${m._cat}</span>
     <span class="age">${esc(m.obsTime ? ago(Date.now() - m.obsTime*1000) : '')}</span></div>
     <div class="wxTop">
@@ -711,9 +733,9 @@ function tafCatAt(fcsts, t, temp){
   return {base: cat(base), tempo: cat(tmp), wdir: base && base.wdir, wspd: base && base.wspd, wgst: base && base.wgst};
 }
 function renderTaf(){
-  const t = tafs[sel];
-  $('tafStn').textContent = t ? sel : '';
-  if(!t){ $('tafStrip').innerHTML = ''; $('tafAx').innerHTML = ''; $('tafRaw').textContent = `${sel} does not issue a TAF, or none is current.`; return; }
+  const t = tafs[tafSel];
+  $('tafStn').textContent = t ? tafSel : '';
+  if(!t){ $('tafStrip').innerHTML = ''; $('tafAx').innerHTML = ''; $('tafRaw').textContent = `${tafSel} does not issue a TAF, or none is current.`; return; }
   const start = Math.floor(Date.now()/3600e3)*3600e3, order = ['VFR','MVFR','IFR','LIFR'];
   let cells = '', prevSp = null;
   for(let h=0; h<24; h++){
@@ -741,7 +763,7 @@ async function loadWx(){
       o._ceil = ceilingOf(o.clouds); o._cat = category(visNum(o.visib), o._ceil); metars[o.icaoId] = o; });
     tafs = {}; (t||[]).forEach(o => { tafs[o.icaoId] = o; });
     wxAt = Date.now(); health.wx = Date.now(); pill('p-wx','ok','Wx');
-    drawStations(); renderStnCard(); renderTaf(); drawWind();
+    drawStations(); refreshSel(); drawWind();
   }catch(e){
     pill('p-wx','bad','Wx');
     if(!wxAt) $('stnCard').innerHTML = `<div class="empty">Could not reach aviationweather.gov (${esc(e.message)}). If this is a CORS block, set <code>awcBase</code> to a proxy.</div>`;
@@ -1056,7 +1078,7 @@ async function loadBase(){
       .filter(el => distNm(el.lat, el.lon, CFG.ralsTower[0], CFG.ralsTower[1]) > 0.3)
       .forEach(el => L.marker([el.lat, el.lon], {pane:'base', interactive:false, icon:towerIcon('KNEL Tower', '#f8fafc')}).addTo(groups.base));
     const field = runways.filter(r => r !== rals);                   // the main airfield: one label, not one per runway
-    if(field.length) majorLbl(L.latLngBounds(field.flatMap(r => r.ll)).getNorthEast(), 'KNEL').addTo(groups.base);
+    if(field.length){ const c = L.latLngBounds(field.flatMap(r => r.ll)).getCenter(); knelPos = [c.lat, c.lng]; drawStations(); }   // KNEL dot, like the other airports
     // West edge of the base = Pinehurst Road. Build a "road longitude at this latitude" lookup.
     // West edge: Pinehurst Road, then the New Egypt road it turns into to the south. Only points in the strip
     // beside the base, so the other Pinehurst street in Lakehurst town and the far end of New Egypt Rd are ignored.
@@ -1084,11 +1106,11 @@ async function loadBase(){
         else at = [el.lat, el.lon];
         const pos = CFG.osmLabelPos[t.name] || (/^hangar/i.test(t.name) ? 'in' : null);
         if(txt === 'blimp'){                                             // Hindenburg memorial: airship glyph instead of text
-          posLbl(at, `<svg width="34" height="16" viewBox="0 0 34 16" style="display:block;filter:drop-shadow(0 0 2px #000)">
+          posLbl(at, `<svg width="26" height="12" viewBox="0 0 34 16" style="display:block;filter:drop-shadow(0 0 2px #000)">
             <ellipse cx="15" cy="7" rx="13" ry="5.5" fill="#e2e8f0" stroke="#0a0e16" stroke-width="1"/>
             <path d="M26 7 32 2.5V11.5Z" fill="#e2e8f0" stroke="#0a0e16" stroke-width="1"/>
             <path d="M5 7h20M15 1.6v10.8" stroke="#94a3b8" stroke-width=".8"/>
-            <rect x="11" y="12" width="6" height="2.6" rx="1" fill="#e2e8f0" stroke="#0a0e16" stroke-width=".8"/></svg>`, 'lbl-detail lbl-bld', 'in').addTo(groups.base);
+            <rect x="11" y="12" width="6" height="2.6" rx="1" fill="#e2e8f0" stroke="#0a0e16" stroke-width=".8"/></svg>`, 'lbl-blimp', 'in').addTo(groups.base);   // shown at every zoom
           return;
         }
         if(pos === 'above' && b) posLbl([b.getNorth(), at.lng], esc(txt), 'lbl-detail lbl-bld', 'above').addTo(groups.base);
