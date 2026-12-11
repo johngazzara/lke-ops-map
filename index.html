@@ -899,6 +899,14 @@ function updateLtg(){
 }
 connectLtg(); setInterval(updateLtg, 5000);
 
+/* Demo: ?demo=ltg drops one fake strike 15 nm out (35 s after load, after the start-up guard) to show the auto zoom-out.
+   Only on that URL; normal screens never do this. */
+if(new URLSearchParams(location.search).get('demo') === 'ltg') setTimeout(() => {
+  const brg = Math.random() * 2 * Math.PI, d = 15 / 60;                       // 15 nm in degrees of latitude
+  const lat = origin[0] + d * Math.cos(brg), lon = origin[1] + d * Math.sin(brg) / Math.cos(origin[0] * Math.PI / 180);
+  lastUser = 0; addStrike(lat, lon, nm2mi(15), Date.now()); updateLtg();
+}, 35e3);
+
 /* Day countdowns (CFG.countdowns): whole days from today's local date. */
 function drawCountdowns(){
   const t = new Date(), today = new Date(t.getFullYear(), t.getMonth(), t.getDate());
