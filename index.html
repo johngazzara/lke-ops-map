@@ -709,7 +709,6 @@ function renderStnCard(){
   const spreadCol = spread == null ? '#475569' : spread <= 2 ? '#ef4444' : spread <= 4 ? '#f59e0b' : '#22c55e';
   const wind = m.wspd == null ? '--' : m.wspd === 0 ? 'Calm' : `${m.wdir === 'VRB' ? 'VRB' : String(m.wdir).padStart(3,'0') + '°'} ${m.wspd}${m.wgst ? 'G' + m.wgst : ''} kt`;
   $('stnCard').innerHTML = `<div class="big"><span class="id">${esc(sel)}</span>
-    ${sel !== CFG.homeField ? '<span class="nr" title="' + esc(CFG.homeField) + ' is not reporting">' + esc(CFG.homeField) + ' off</span>' : ''}
     <span class="cat" style="background:${CAT_COL[m._cat]}">${m._cat}</span>
     <span class="age">${esc(m.obsTime ? ago(Date.now() - m.obsTime*1000) : '')}</span></div>
     <div class="wxTop">
