@@ -255,13 +255,13 @@ details.rawd summary::-webkit-details-marker{display:none}
 .taf div{height:30px}.taf svg{width:9px;height:9px}.taf b{font-size:8px}
 .tafKey{display:none}
 details.rawd{margin-top:4px}
-.ltgRow{display:flex;gap:14px;align-items:baseline;flex-wrap:wrap;font-size:11px;color:var(--dim)}
+.ltgRow{display:flex;justify-content:center;gap:14px;align-items:baseline;flex-wrap:wrap;font-size:11px;color:var(--dim)}
 .cdRow{display:flex;justify-content:space-around;gap:14px;flex-wrap:wrap;align-items:baseline;font-size:12px;color:var(--dim)}
 .cdRow span{display:flex;align-items:baseline;gap:5px}.cdRow i{font-style:normal;font-size:18px;align-self:center}
 .cdRow b{font:700 22px var(--mono);color:var(--ink)}
 .ltgRow .bolt{width:22px;height:22px;fill:#facc15;align-self:center;flex:none}
 .ltgRow b{font:700 18px var(--mono);color:var(--ink);margin-right:3px}
-.ltgRow .near{margin-left:auto;font-size:12px;color:var(--ink)}
+.ltgRow .near{flex-basis:100%;text-align:center;font-size:12px;color:var(--ink)}
 #trafficSec{flex:1;min-height:0;display:flex;flex-direction:column}#trafficSec[hidden]{display:none}
 #acList{flex:1;min-height:0;overflow:hidden}
 .row{padding:5px 2px;gap:8px}
@@ -285,7 +285,7 @@ details.rawd{margin-top:4px}
 
   <section class="sec">
     <div class="card">
-      <div class="ltgRow" title="Lightning strikes in the last 15 min"><svg class="bolt" viewBox="0 0 24 24" aria-label="Lightning, last 15 min"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg><span><b id="l5">0</b>≤ 5 nm</span><span><b id="l15">0</b>≤ 10 nm</span><span><b id="l30">0</b>≤ 15 nm</span>
+      <div class="ltgRow" title="Lightning strikes in the last 15 min"><svg class="bolt" viewBox="0 0 24 24" aria-label="Lightning, last 15 min"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg><span><b id="l5">0</b>≤ 5 nm</span><span><b id="l15">0</b>≤ 10 nm</span><span><b id="l30">0</b>≤ 15 nm</span><span><b id="l20">0</b>≤ 20 nm</span>
         <span class="near" id="ltgNear"></span></div>
     </div>
   </section>
@@ -890,7 +890,7 @@ function updateLtg(){
     const el = s.mk.getElement(); if(el) el.style.opacity = String(Math.max(.25, 1 - age/CFG.strikeKeepMs)); }
   strikes.forEach(s => { s.om = distNm(origin[0], origin[1], s.lat, s.lon); });   // nautical miles from the picked centre
   const c = r => strikes.filter(s => s.om <= r).length;
-  $('l5').textContent = c(5); $('l15').textContent = c(10); $('l30').textContent = c(15);
+  $('l5').textContent = c(5); $('l15').textContent = c(10); $('l30').textContent = c(15); $('l20').textContent = c(20);
   const near = strikes.reduce((a,s) => !a || s.om < a.om ? s : a, null), last = strikes.reduce((a,s) => !a || s.t > a.t ? s : a, null);
   $('ltgNear').textContent = near ? `Closest ${near.om.toFixed(1)} nm ${compass(bearing(origin[0],origin[1],near.lat,near.lon))} · latest ${ago(now - last.t)}` : '';
   const b = $('ltgBanner'), in5 = strikes.filter(s => s.om <= 5), in15 = strikes.filter(s => s.om <= 15);
