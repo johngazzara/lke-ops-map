@@ -1062,10 +1062,12 @@ async function loadBase(){
       const e = rals.ll[0][1] > rals.ll[rals.ll.length-1][1] ? 0 : rals.ll.length - 1;
       if(rals.ll[e][1] < CFG.ralsSE[1]) e === 0 ? rals.ll.unshift(CFG.ralsSE) : rals.ll.push(CFG.ralsSE);
     }
+    const ralsLys = [], outlineLines = [];   // RALS is trimmed to the Lakehurst outline once that is built (below)
     runways.forEach(r => {
       const isR = r === rals, col = isR ? '#22d3ee' : '#f8fafc';
-      L.polyline(r.ll, {pane:'base', className:'ovl-case', color:'#0a0e16', weight:isR ? 12 : 9, interactive:false}).addTo(groups.base);
-      L.polyline(r.ll, {pane:'base', className:'ovl', color:col, weight:isR ? 6 : 4, interactive:false}).addTo(groups.base);
+      const a = L.polyline(r.ll, {pane:'base', className:'ovl-case', color:'#0a0e16', weight:isR ? 12 : 9, interactive:false}).addTo(groups.base);
+      const b = L.polyline(r.ll, {pane:'base', className:'ovl', color:col, weight:isR ? 6 : 4, interactive:false}).addTo(groups.base);
+      if(isR) ralsLys.push(a, b);
       if(isR) majorLbl(r.ll[0], 'RALS').addTo(groups.base);
     });
     // Control towers: the one at RALS, and KNEL's by the main runways.
@@ -1161,6 +1163,7 @@ async function loadBase(){
       lines.push(...clip(eastOfRoad, p => p[0] - CFG.lakehurstSouthLat));
       roadHits.filter(x => x[0] >= CFG.lakehurstSouthLat).forEach(x => crossLats.push(x[0]));
       lines.forEach(ll => L.polyline(ll, {pane:'base', color:BASE_COL.lakehurst, weight:3, opacity:.95, interactive:false}).addTo(groups.base));
+      outlineLines.push(...lines);
       if(lines.length && !labelled.lh){ labelled.lh = 1;
         // centred just above the outline's northern edge, so it never sits on the line
         const bb = L.latLngBounds(lines.flat());
@@ -1172,6 +1175,26 @@ async function loadBase(){
       const lo = Math.min(...crossLats), hi = Math.max(...crossLats);
       const seg = [[lo, westAt(lo)], ...roadPts.filter(p => p[0] > lo && p[0] < hi), [hi, westAt(hi)]];
       L.polyline(seg, {pane:'base', color:BASE_COL.lakehurst, weight:3, opacity:.95, interactive:false}).addTo(groups.base);
+      outlineLines.push(seg);
+    }
+    // Trim RALS where it first crosses the Lakehurst outline, stopping ~60 m inside so the thick line stays within it.
+    if(ralsLys.length && outlineLines.length){
+      const ll = ralsLys[1].getLatLngs().map(p => [p.lat, p.lng]);
+      const hit = (p, q, a, b) => { const d = (q[1]-p[1])*(b[0]-a[0]) - (q[0]-p[0])*(b[1]-a[1]); if(!d) return null;
+        const t = ((a[1]-p[1])*(b[0]-a[0]) - (a[0]-p[0])*(b[1]-a[1])) / d, u = ((a[1]-p[1])*(q[0]-p[0]) - (a[0]-p[0])*(q[1]-p[1])) / d;
+        return t > 0 && t <= 1 && u >= 0 && u <= 1 ? t : null; };
+      // walk from the west (inside) end
+      if(ll[0][1] > ll[ll.length-1][1]) ll.reverse();
+      outer: for(let i = 1; i < ll.length; i++){
+        let best = null;
+        outlineLines.forEach(ol => { for(let k = 1; k < ol.length; k++){ const t = hit(ll[i-1], ll[i], ol[k-1], ol[k]); if(t != null && (best == null || t < best)) best = t; } });
+        if(best != null){
+          const p = ll[i-1], q = ll[i], segNm = distNm(p[0], p[1], q[0], q[1]), back = segNm ? Math.min(best, 0.032 / segNm) : 0;
+          const t = Math.max(0, best - back);
+          ll.splice(i, ll.length - i, [p[0] + t*(q[0]-p[0]), p[1] + t*(q[1]-p[1])]);
+          ralsLys.forEach(l => l.setLatLngs(ll)); break outer;
+        }
+      }
     }
   }catch(e){ console.warn('OSM base data unavailable', e); }
   CFG.places.forEach(pl => L.marker(pl.pos, {pane:'base', interactive:false, icon:L.divIcon({className:'lbl-detail', iconSize:null, iconAnchor:[5,5],
