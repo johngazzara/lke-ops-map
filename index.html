@@ -397,7 +397,7 @@ const CFG = {
   // Day countdowns under the lightning card. date = local YYYY-MM-DD; yearly:true rolls over to next year.
   // A one-off countdown shows "today" on the day and disappears after it.
   countdowns: [
-    {label:'John Gray', date:'2027-01-31', icon:'home'},   // days until he's back
+    {label:'John Gray', date:'2027-01-31', icon:'baby'},   // days until he's back
     {label:'Christmas',      date:'12-25', yearly:true, icon:'tree'}
   ],
   // If aviationweather.gov blocks the browser (CORS), point this at a proxy that forwards to it,
@@ -945,6 +945,7 @@ if(new URLSearchParams(location.search).get('demo') === 'ltg') setTimeout(() => 
 /* ======================== ICONS (line SVGs, 24x24) ======================== */
 const ICON = {
   home:    '<path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
+  baby:    '<path d="M4 11h16a8 8 0 0 1-16 0z"/><path d="M12 11V3a8 8 0 0 1 8 8"/><path d="M4 11 2 8"/><circle cx="8" cy="21" r="1.6"/><circle cx="16" cy="21" r="1.6"/>',   // pram
   tree:    '<path d="M12 3 7 9h3l-4 5h3l-4 5h14l-4-5h3l-4-5h3z"/><path d="M12 19v3"/>',
   flood:   '<path d="M2 9c2-1.5 3.5-1.5 5 0s3.5 1.5 5 0 3.5-1.5 5 0 3.5 1.5 5 0"/><path d="M2 14c2-1.5 3.5-1.5 5 0s3.5 1.5 5 0 3.5-1.5 5 0 3.5 1.5 5 0"/><path d="M2 19c2-1.5 3.5-1.5 5 0s3.5 1.5 5 0 3.5-1.5 5 0 3.5 1.5 5 0"/>',
   fog:     '<path d="M4 8h16"/><path d="M2 12h14"/><path d="M6 16h16"/><path d="M4 20h12"/>',
@@ -979,7 +980,7 @@ function drawCountdowns(){
     if(c.yearly && d < today) d = new Date(today.getFullYear()+1, p[0]-1, p[1]);
     const n = Math.round((d - today) / 864e5);
     if(n < 0) return '';
-    return `<span title="${esc(c.label)}">${ICON[c.icon] ? icon(c.icon, c.icon === 'tree' ? '#4ade80' : '#93c5fd') : ''}<b>${n ? n : 'Today'}</b>${n ? 'd' : ''}&nbsp;${esc(c.label)}</span>`;
+    return `<span title="${esc(c.label)}">${ICON[c.icon] ? icon(c.icon, c.icon === 'tree' ? '#4ade80' : c.icon === 'baby' ? '#f9a8d4' : '#93c5fd') : ''}<b>${n ? n : 'Today'}</b>${n ? 'd' : ''}&nbsp;${esc(c.label)}</span>`;
   }).join('');
   $('cd').innerHTML = rows; $('cdSec').hidden = !rows;
 }
