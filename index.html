@@ -384,8 +384,6 @@ const CFG = {
   magVar: 12.6,                             // magnetic variation (°W) at Lakehurst; runway numbers are magnetic
   ralsSE: [40.01647, -74.37534],            // the mapped RALS line stops ~1 km short; extend it to the pavement end
   stations: ['KNEL','KWRI','KMJX','KBLM','KACY','KTTN'],
-  // Fixed colour per airport on the map (KNEL keeps the flight-category colour).
-  stationColors: {KWRI:'#38bdf8', KMJX:'#fb923c', KBLM:'#facc15', KACY:'#c084fc', KTTN:'#f472b6'},
   primary: 'KWRI',
   trafficRadiusNm: 25,                     // covers the 20 nm zoom-out with margin; less to draw
   trafficPollMs: 5000,
@@ -631,8 +629,8 @@ const stnMarkers = {};
 function drawStations(){
   CFG.stations.forEach(id => {
     const m = metars[id]; if(!m || m.lat == null) return;
-    const own = CFG.stationColors[id], col = own || CAT_COL[m._cat];
-    const html = `<div class="stn"${own ? ` style="color:${own}"` : ''}><b style="background:${col}"></b>${esc(id)}</div>`;
+    const cat = m._cat, col = CAT_COL[cat];
+    const html = `<div class="stn"><b style="background:${col}"></b>${esc(id)}</div>`;
     const icon = L.divIcon({className:'', html, iconSize:null, iconAnchor:[7,7]});
     if(stnMarkers[id]) stnMarkers[id].setIcon(icon);
     else { stnMarkers[id] = L.marker([m.lat, m.lon], {icon, pane:'wx', interactive:false}).addTo(groups.stations); }
