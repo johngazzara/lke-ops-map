@@ -92,7 +92,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 #sideTab{top:50%;right:0;transform:translateY(-50%);width:28px;height:64px;border-radius:10px 0 0 10px;border-right:0;
   font:700 18px Inter,sans-serif;color:var(--ink);padding:0;display:flex;align-items:center;justify-content:center}
 .side-off #app{grid-template-columns:minmax(0,1fr) 0}.side-off #side{display:none}
-@media (max-width:860px){.side-off #app{grid-template-rows:1fr 0}}
+@media (max-width:860px) and (orientation:portrait){.side-off #app{grid-template-rows:1fr 0}}
 .idle,.idle *{cursor:none!important}
 .seg{gap:0}.seg button{border-radius:0;flex:1}.seg button:first-child{border-radius:8px 0 0 8px}.seg button:last-child{border-radius:0 8px 8px 0}
 .loop{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--dim)}
@@ -321,19 +321,29 @@ details.rawd{margin-top:4px}
 </div>
 
 <style>
-@media (max-width:860px){
-  #app{grid-template-columns:1fr;grid-template-rows:minmax(0,58fr) minmax(0,42fr)}
+/* Portrait (phones, narrow windows): map on top, weather panel below, news crawl along the very bottom. */
+@media (max-width:860px) and (orientation:portrait){
+  #app{grid-template-columns:1fr;grid-template-rows:minmax(0,58fr) minmax(0,42fr);bottom:34px}
   #side{border-left:0;border-top:1px solid var(--line)}
   #layers{width:auto;right:12px}
   #top{gap:10px;padding:8px 10px}#top h1{font-size:15px}
   #top .pills{display:none}
-  /* phones: the panel under the map scrolls; pan by dragging */
-  #side{overflow-y:auto;-webkit-overflow-scrolling:touch}
-  #acList{flex:none;overflow:visible}
-  #sideTab,#dpad{display:none!important}
+  #ticker{position:fixed}
+  #lyrBtn{bottom:12px}
+  /* the panel tab becomes a handle on the panel's top edge: tap to shrink/grow the weather panel */
+  #sideTab{top:auto;bottom:0;right:auto;left:50%;transform:translateX(-50%);width:64px;height:22px;border-radius:10px 10px 0 0;border:1px solid var(--line);border-bottom:0;font-size:14px;line-height:1}
 }
-#lyrBtn{left:12px;bottom:40px;z-index:1000;background:var(--hud,rgba(15,20,28,.85));width:44px;height:44px;display:grid;place-items:center;color:var(--ink);border:1px solid var(--line);cursor:pointer}
-.phone #lyrBtn{display:grid}.phone #lyrBtn[hidden]{display:grid}
+/* Phones in either orientation: the panel scrolls, pan by dragging, compact top bar */
+.phone #side{overflow-y:auto;-webkit-overflow-scrolling:touch}
+.phone #acList{flex:none;overflow:visible}
+.phone #dpad{display:none!important}
+.phone.idle #sideTab{opacity:1;pointer-events:auto}   /* the panel handle stays visible on phones */
+.phone .ltgRow{gap:10px}
+.phone #top .pills,.phone #top .dt{display:none}
+/* Landscape phone: TV layout with a narrower panel */
+@media (orientation:landscape) and (max-height:500px){ .phone #app{grid-template-columns:minmax(0,1fr) 320px} .phone.side-off #app{grid-template-columns:minmax(0,1fr) 0} }
+#lyrBtn{left:12px;bottom:40px;z-index:1000;background:var(--hud,rgba(15,20,28,.85));width:44px;height:44px;display:none;place-items:center;color:var(--ink);border:1px solid var(--line);cursor:pointer}
+.phone #lyrBtn{display:grid}
 .phone:not(.lyr-open) #layers{display:none}
 .phone.lyr-open #lyrBtn{display:none}
 @media (max-width:520px){ #top .dt{display:none} #top{max-width:calc(100% - 70px)} }
@@ -427,7 +437,7 @@ const CFG = {
    A TV browser runs for days; these reloads clear any slow memory build-up before it can crash the page. */
 // TV lite mode: on smart-TV / signage browsers (Samsung Tizen, LG webOS, Xibo...), or forced with ?tv=1 (?tv=0 turns it off).
 /* Phone/tablet: touch screen on a narrow window. Scrollable panel, no pan pad, no automatic return to the home view. */
-const PHONE = matchMedia('(pointer:coarse) and (max-width:860px)').matches;
+const PHONE = matchMedia('(pointer:coarse)').matches && Math.min(screen.width, screen.height) <= 600;   // phones, not tablets/TVs
 if(PHONE) document.body.classList.add('phone');
 const LITE = /[?&]tv=1/.test(location.search) || (!/[?&]tv=0/.test(location.search) && /Tizen|SMART-TV|SmartTV|Web0S|webOS|NetCast|HbbTV|Xibo/i.test(navigator.userAgent));
 document.documentElement.classList.toggle('lite', LITE);
@@ -557,8 +567,12 @@ $('toggles').addEventListener('click', e => { const b = e.target.closest('button
 $('basemap').addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; state.basemap = b.dataset.b; store.set('layers', state); applyLayers(); });
 applyLayers();
 // Weather panel tab: hide/show the sidebar (remembered). The map re-fits its home view to the new width.
+const PORTRAIT = matchMedia('(max-width:860px) and (orientation:portrait)');
+function tabGlyph(){ const off = document.body.classList.contains('side-off');
+  $('sideTab').textContent = PORTRAIT.matches ? (off ? '▴' : '▾') : (off ? '‹' : '›'); }
+PORTRAIT.addEventListener('change', () => { tabGlyph(); map.invalidateSize(); });
 function setSide(off){
-  document.body.classList.toggle('side-off', off); $('sideTab').textContent = off ? '‹' : '›'; store.set('sideOff', off);
+  document.body.classList.toggle('side-off', off); tabGlyph(); store.set('sideOff', off);
   map.invalidateSize(); if(!outUntil) map.fitBounds(ringBounds(CFG.homeRadiusNm), {padding:[24, 24]});
 }
 L.DomEvent.disableClickPropagation($('sideTab'));
@@ -878,7 +892,7 @@ function drawTraffic(list){
 function fitList(){
   const L = $('acList'), h = L.clientHeight;
   for(const r of L.children){ r.style.visibility = ''; r.style.display = ''; }
-  if(matchMedia('(max-width:860px)').matches){ [...L.children].slice(15).forEach(r => r.style.display = 'none'); return; }   // phone: panel scrolls; show the nearest 15
+  if(document.body.classList.contains('phone')){ [...L.children].slice(15).forEach(r => r.style.display = 'none'); return; }   // phone: panel scrolls; show the nearest 15
   for(const r of L.children) if(r.offsetTop + r.offsetHeight > h + 1) r.style.display = 'none';
 }
 addEventListener('resize', () => fitList());
