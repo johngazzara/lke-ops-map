@@ -430,9 +430,10 @@ const CFG = {
   alertPollMs: 2 * 60e3,
   strikeKeepMs: 15 * 60e3,
   ltgRadiusNm: 25,
-  // Lightning SOP: a strike within radiusNm of any site pauses testing for `minutes` after the LAST such strike.
+  // Lightning SOP: a strike within radiusNm of RALS Tower (timerSite) pauses testing for `minutes` after the LAST such strike.
   // Site counters: strikes within siteRadiusNm of each site in the last `minutes` (Blitzortung positions are approximate).
   sop: {radiusNm: 5, minutes: 30, siteRadiusNm: 0.3,   // 0.3 nm ≈ 550 m; 672 and RALS Tower are ~0.6 nm apart
+        timerSite: 'RALS',
         sites: [{id:'672', pos:[40.03200, -74.40106]}, {id:'RALS', pos:[40.02347, -74.39376]}]},
   // Day countdowns under the lightning card. date = local YYYY-MM-DD; yearly:true rolls over to next year.
   // A one-off countdown shows "today" on the day and disappears after it.
@@ -951,8 +952,9 @@ function sopStrike(lat, lon, t){
   let best = null;
   CFG.sop.sites.forEach(site => { const d = distNm(site.pos[0], site.pos[1], lat, lon); if(!best || d < best.d) best = {d, site}; });
   if(best.d <= CFG.sop.siteRadiusNm){ const h = SOP.hits[best.site.id] || (SOP.hits[best.site.id] = []); if(!h.includes(t)) h.push(t); }   // counted once, at the nearest site
-  if(best.d <= CFG.sop.radiusNm && t > SOP.last){
-    SOP.last = t; SOP.near = {d: best.d, site: best.site.id, dir: compass(bearing(best.site.pos[0], best.site.pos[1], lat, lon))}; }
+  const ts = CFG.sop.sites.find(x => x.id === CFG.sop.timerSite), dT = distNm(ts.pos[0], ts.pos[1], lat, lon);   // timer: RALS Tower only
+  if(dT <= CFG.sop.radiusNm && t > SOP.last){
+    SOP.last = t; SOP.near = {d: dT, site: ts.id, dir: compass(bearing(ts.pos[0], ts.pos[1], lat, lon))}; }
   store.set('sop', SOP);
 }
 function drawSop(){
