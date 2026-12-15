@@ -25,7 +25,26 @@ const FLYITALY = (la, lo, r) => `https://api.flyitalyadsb.com/v2/lat/${la}/lon/$
 function feedsFor(env) {
   const list = FEEDS.map(f => [f, {}]);
   if (env && env.FLYITALY_KEY) list.splice(1, 0, [FLYITALY, { 'X-Api-Key': env.FLYITALY_KEY }]);
+  list.push([OPENSKY, {}, openskyToAc]);   // last resort: OpenSky, keyless (limited daily credits), different format
   return list;
+}
+const ADSB_MEM = new Map();
+// OpenSky: a box around the point; answer converted to the ADS-B Exchange v2 shape ({ac:[...]}) the page reads.
+const OPENSKY = (la, lo, r, lat) => { const dy = r / 60, dx = r / 60 / Math.cos(lat * Math.PI / 180);
+  return `https://opensky-network.org/api/states/all?lamin=${(+la - dy).toFixed(3)}&lomin=${(+lo - dx).toFixed(3)}&lamax=${(+la + dy).toFixed(3)}&lomax=${(+lo + dx).toFixed(3)}`; };
+function openskyToAc(body, la, lo, r) {
+  const j = JSON.parse(body), ac = [];
+  for (const s of j.states || []) {
+    const [hex, cs, , , , lon, lat, baro, ground, vel, trk, vr, , geo, sq] = s;
+    if (lat == null || lon == null) continue;
+    const dNm = Math.hypot((lat - la) * 60, (lon - lo) * 60 * Math.cos(la * Math.PI / 180));
+    if (dNm > r) continue;
+    ac.push({ hex, flight: (cs || '').trim() || undefined, lat, lon,
+      alt_baro: ground ? 'ground' : baro != null ? Math.round(baro * 3.28084) : geo != null ? Math.round(geo * 3.28084) : undefined,
+      gs: vel != null ? Math.round(vel * 1.94384 * 10) / 10 : undefined, track: trk ?? undefined,
+      baro_rate: vr != null ? Math.round(vr * 196.85) : undefined, squawk: sq || undefined, src: 'opensky' });
+  }
+  return JSON.stringify({ ac, total: ac.length, src: 'opensky' });
 }
 const FEEDS = [
   (la, lo, r) => `https://api.adsb.lol/v2/point/${la}/${lo}/${r}`,
@@ -40,12 +59,12 @@ export default {
     if (url.pathname === '/adsb') return adsb(request, url, env);
     if (url.pathname === '/adsb/status') {          // which aircraft feeds answer from Cloudflare right now (status only)
       const out = {};
-      for (const [feed, hdr] of feedsFor(env)) {
+      for (const [feed, hdr, conv] of feedsFor(env)) {
         const t = Date.now();
-        try { const r = await fetch(feed('40.0320', '-74.4011', 25), { headers: { 'User-Agent': 'LKE-Ops-Map/1.0', ...hdr }, signal: AbortSignal.timeout(6000) });
-          const body = await r.text(); let count = null; try { const j = JSON.parse(body); count = (j.ac || j.aircraft || []).length; } catch (e) {}
-          out[new URL(feed('0','0',1)).host] = { status: r.status, aircraft: count, ms: Date.now() - t, start: count == null ? body.slice(0, 60) : undefined };
-        } catch (e) { out[new URL(feed('0','0',1)).host] = { error: String(e), ms: Date.now() - t }; }
+        try { const r = await fetch(feed('40.0320', '-74.4011', 25, 40.032), { headers: { 'User-Agent': 'LKE-Ops-Map/1.0', ...hdr }, signal: AbortSignal.timeout(6000) });
+          let body = (await r.text()).trim(); if (conv && r.ok && body.startsWith('{')) { try { body = conv(body, 40.032, -74.4011, 25); } catch (e) {} } let count = null; try { const j = JSON.parse(body); count = (j.ac || j.aircraft || []).length; } catch (e) {}
+          out[new URL(feed('0','0',1,0)).host] = { status: r.status, aircraft: count, ms: Date.now() - t, start: count == null ? body.slice(0, 60) : undefined };
+        } catch (e) { out[new URL(feed('0','0',1,0)).host] = { error: String(e), ms: Date.now() - t }; }
       }
       return new Response(JSON.stringify(out), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
     }
@@ -100,27 +119,24 @@ async function adsb(request, url, env) {
   const r = Math.min(Number(url.searchParams.get('dist')) || 40, 100);
   if (!isFinite(la) || !isFinite(lo)) return new Response('Bad request', { status: 400, headers: cors });
 
-  // Last good answer, kept in this data centre's cache for 10 min, covers brief upstream outages/rate limits.
-  const cache = caches.default;
-  const lastKey = new Request(`https://lke-ops.cache/adsb/${la.toFixed(2)}/${lo.toFixed(2)}/${r}`);
-  // All screens ask for the same area, so share one upstream request every 5 s (keeps us well under the feeds' ~1 req/s limits).
-  const freshKey = new Request(`https://lke-ops.cache/adsb-now/${la.toFixed(2)}/${lo.toFixed(2)}/${r}`);
-  const fresh = await cache.match(freshKey);
-  if (fresh) return new Response(fresh.body, { headers: { ...cors, 'Content-Type': 'application/json' } });
-  for (const [feed, hdr] of feedsFor(env)) {
+  // Memory of this Worker instance (the Cache API does nothing on workers.dev):
+  // reuse an answer under 5 s old so screens share one upstream request, and keep the last good one 10 min for outages.
+  const key = `${la.toFixed(2)},${lo.toFixed(2)},${r}`, mem = ADSB_MEM.get(key), now = Date.now();
+  const send = (body, stale) => new Response(body, { headers: { ...cors, 'Content-Type': 'application/json', ...(stale ? { 'X-Stale': '1' } : {}) } });
+  if (mem && now - mem.t < 5000) return send(mem.body);
+  for (const [feed, hdr, convert] of feedsFor(env)) {
     try {
-      const res = await fetch(feed(la.toFixed(4), lo.toFixed(4), r),
+      const res = await fetch(feed(la.toFixed(4), lo.toFixed(4), r, la),
         { headers: { 'User-Agent': 'LKE-Ops-Map/1.0', ...hdr }, signal: AbortSignal.timeout(7000) });
       if (!res.ok) continue;
-      const body = (await res.text()).trim();
+      let body = (await res.text()).trim();
       if (!body.startsWith('{')) continue;
-      try { await cache.put(lastKey, new Response(body, { headers: { 'Cache-Control': 'max-age=600' } })); } catch (e) {}
-      try { await cache.put(freshKey, new Response(body, { headers: { 'Cache-Control': 'max-age=5' } })); } catch (e) {}
-      return new Response(body, { headers: { ...cors, 'Content-Type': 'application/json' } });
+      if (convert) body = convert(body, la, lo, r);
+      ADSB_MEM.set(key, { t: now, body });
+      return send(body);
     } catch (e) { /* try the next feed */ }
   }
-  const last = await cache.match(lastKey);
-  if (last) return new Response(last.body, { headers: { ...cors, 'Content-Type': 'application/json', 'X-Stale': '1' } });
+  if (mem && now - mem.t < 600e3) return send(mem.body, true);
   return new Response(JSON.stringify({ ac: [], error: 'all feeds failed' }),
     { status: 502, headers: { ...cors, 'Content-Type': 'application/json' } });
 }
@@ -190,25 +206,26 @@ async function submit(request, env) {
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown', rk = 'rl:' + ip;
   const n = Number(await env.HEADLINES.get(rk)) || 0;
   if (n >= PER_HOUR) return jres({ error: 'Too many submissions. Try again later.' }, 429, c.headers);
-  await env.HEADLINES.put(rk, String(n + 1), { expirationTtl: 3600 });
+  await env.HEADLINES.put(rk, String(n + 1), { expirationTtl: 3600 });  LIST_MEM.delete('h');
   const t = Date.now();
-  await env.HEADLINES.put(`h:${t}:${Math.random().toString(36).slice(2, 8)}`, JSON.stringify({ text, t }), { expirationTtl: HEADLINE_TTL });
+  await env.HEADLINES.put(`h:${t}:${Math.random().toString(36).slice(2, 8)}`, JSON.stringify({ text, t }), { expirationTtl: HEADLINE_TTL });  LIST_MEM.delete('h');
   return jres({ ok: true, expires: t + HEADLINE_TTL * 1000 }, 200, c.headers);
 }
 async function headlines(request, env, ctx) {
   const c = corsFor(request, { 'Cache-Control': 'public, max-age=60' });
   if (!c.ok) return jres({ error: 'Forbidden' }, 403, c.headers);
   if (!env.HEADLINES) return jres({ items: [] }, 200, c.headers);
-  const cache = caches.default, key = new Request('https://headline-cache/v1');
-  const hit = await cache.match(key);
-  if (hit) return new Response(hit.body, { headers: c.headers });
+  const hit = LIST_MEM.get('h');                                     // memory, not the Cache API (no-op on workers.dev)
+  if (hit && Date.now() - hit.t < 120e3) return new Response(hit.body, { headers: c.headers });
   const list = await env.HEADLINES.list({ prefix: 'h:', limit: 50 });
   const items = (await Promise.all(list.keys.map(k => env.HEADLINES.get(k.name, 'json')))).filter(Boolean)
     .filter(x => Date.now() - x.t < HEADLINE_TTL * 1000).sort((a, b) => a.t - b.t);
   const body = JSON.stringify({ items });
-  ctx.waitUntil(cache.put(key, new Response(body, { headers: { 'Cache-Control': 'public, max-age=60' } })));
+  LIST_MEM.set('h', { t: Date.now(), body });
   return new Response(body, { headers: c.headers });
 }
+// KV allows ~1,000 list operations a day on the free plan; keep lists in memory for 2 min so screens don't use them up.
+const LIST_MEM = new Map();
 
 // ---------- submitted photos (submit.html -> KV, 24 h; shown in the side panel) ----------
 const MAX_PHOTO = 900 * 1024;
@@ -236,23 +253,22 @@ async function photoUpload(request, env) {
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown', rk = 'rl:' + ip;
   const n = Number(await env.HEADLINES.get(rk)) || 0;
   if (n >= PER_HOUR) return jres({ error: 'Too many submissions. Try again later.' }, 429, c.headers);
-  await env.HEADLINES.put(rk, String(n + 1), { expirationTtl: 3600 });
+  await env.HEADLINES.put(rk, String(n + 1), { expirationTtl: 3600 });  LIST_MEM.delete('h');
   const t = Date.now(), id = `${t}-${Math.random().toString(36).slice(2, 8)}`;
-  await env.HEADLINES.put('p:' + id, buf, { expirationTtl: HEADLINE_TTL, metadata: { t, type, caption } });
+  await env.HEADLINES.put('p:' + id, buf, { expirationTtl: HEADLINE_TTL, metadata: { t, type, caption } });  LIST_MEM.delete('p');
   return jres({ ok: true, id }, 200, c.headers);
 }
 async function photoList(request, env, ctx) {
   const c = corsFor(request, { 'Cache-Control': 'public, max-age=60' });
   if (!c.ok) return jres({ error: 'Forbidden' }, 403, c.headers);
   if (!env.HEADLINES) return jres({ items: [] }, 200, c.headers);
-  const cache = caches.default, key = new Request('https://photo-cache/list-v1');
-  const hit = await cache.match(key);
-  if (hit) return new Response(hit.body, { headers: c.headers });
+  const hit = LIST_MEM.get('p');
+  if (hit && Date.now() - hit.t < 120e3) return new Response(hit.body, { headers: c.headers });
   const list = await env.HEADLINES.list({ prefix: 'p:', limit: 30 });
   const items = list.keys.filter(k => k.metadata && Date.now() - k.metadata.t < HEADLINE_TTL * 1000)
     .map(k => ({ id: k.name.slice(2), caption: k.metadata.caption || '', t: k.metadata.t })).sort((a, b) => a.t - b.t);
   const body = JSON.stringify({ items });
-  ctx.waitUntil(cache.put(key, new Response(body, { headers: { 'Cache-Control': 'public, max-age=60' } })));
+  LIST_MEM.set('p', { t: Date.now(), body });
   return new Response(body, { headers: c.headers });
 }
 async function photoGet(request, env, url) {
