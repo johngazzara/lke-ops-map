@@ -264,9 +264,10 @@ details.rawd{margin-top:4px}
 .sopT b{font:700 34px var(--mono);color:#fff;letter-spacing:0}
 .sop.ok .sopT{color:#86efac}
 .sopSites{display:flex;justify-content:center;gap:22px;margin-top:4px;font-size:12px;color:var(--dim)}
+.sopSites{margin:0 0 8px}.sopSites i{font-style:normal;color:var(--dim);font-size:11px}
 .sopSites b{font:700 22px var(--mono);color:var(--ink);margin-right:4px}.sopSites b.hit{color:#f87171}
 .sopNote{font-size:12px;color:var(--ink);margin-top:2px}.sopNote:empty{display:none}
-.sop:not([hidden]) + .ltgRow b{font-size:14px}.sop:not([hidden]) + .ltgRow .near{display:none}.sop:not([hidden]) + .ltgRow .bolt{display:none}
+.sop:not([hidden]) ~ .ltgRow b{font-size:14px}.sop:not([hidden]) ~ .ltgRow .near{display:none}.sop:not([hidden]) ~ .ltgRow .bolt{display:none}
 .ltgRow{display:flex;justify-content:center;gap:14px;align-items:baseline;flex-wrap:wrap;font-size:11px;color:var(--dim)}
 .cdRow .ico{width:22px;height:22px;flex:none;align-self:center;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .cdRow{display:flex;justify-content:space-around;gap:14px;flex-wrap:wrap;align-items:baseline;font-size:12px;color:var(--dim)}
@@ -303,9 +304,9 @@ details.rawd{margin-top:4px}
     <div class="card">
       <div class="sop" id="sop" hidden>
         <div class="sopT"><span id="sopLbl">PAUSE TESTING</span><b id="sopClock">30:00</b></div>
-        <div class="sopSites" id="sopSites"></div>
         <div class="sopNote" id="sopNote"></div>
       </div>
+      <div class="sopSites" id="sopSites" hidden></div>
       <div class="ltgRow" title="Lightning strikes in the last 15 min"><svg class="bolt" viewBox="0 0 24 24" aria-label="Lightning, last 15 min"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg><span><b id="l5">0</b>≤ 5 nm</span><span><b id="l15">0</b>≤ 10 nm</span><span><b id="l30">0</b>≤ 15 nm</span><span><b id="l20">0</b>≤ 20 nm</span>
         <span class="near" id="ltgNear"></span></div>
     </div>
@@ -431,8 +432,8 @@ const CFG = {
   strikeKeepMs: 15 * 60e3,
   ltgRadiusNm: 25,
   // Lightning SOP: a strike within radiusNm of RALS Tower (timerSite) pauses testing for `minutes` after the LAST such strike.
-  // Site counters: strikes within siteRadiusNm of each site in the last `minutes` (Blitzortung positions are approximate).
-  sop: {radiusNm: 5, minutes: 30, siteRadiusNm: 0.3,   // 0.3 nm ≈ 550 m; 672 and RALS Tower are ~0.6 nm apart
+  // Site counters (separate from the timer): strikes within siteRadiusNm of 672 / RALS, kept siteHours (positions are approximate).
+  sop: {radiusNm: 5, minutes: 30, siteRadiusNm: 0.3, siteHours: 72,   // site strikes stay listed 3 days   // 0.3 nm ≈ 550 m; 672 and RALS Tower are ~0.6 nm apart
         timerSite: 'RALS',
         sites: [{id:'672', pos:[40.03200, -74.40106]}, {id:'RALS', pos:[40.02347, -74.39376]}]},
   // Day countdowns under the lightning card. date = local YYYY-MM-DD; yearly:true rolls over to next year.
@@ -489,7 +490,7 @@ function bearing(a,b,c,d){ const y=Math.sin(toRad(d-b))*Math.cos(toRad(c));
   const x=Math.cos(toRad(a))*Math.sin(toRad(c))-Math.sin(toRad(a))*Math.cos(toRad(c))*Math.cos(toRad(d-b));
   return (Math.atan2(y,x)*180/Math.PI+360)%360; }
 const compass = b => ['N','NE','E','SE','S','SW','W','NW'][Math.round(b/45)%8];
-const ago = ms => { const m = Math.round(ms/60e3); return m < 1 ? 'just now' : m < 60 ? m+' min ago' : Math.round(m/60)+' h ago'; };
+const ago = ms => { const m = Math.round(ms/60e3); return m < 1 ? 'just now' : m < 60 ? m+' min ago' : m < 2880 ? Math.round(m/60)+' h ago' : Math.round(m/1440)+' d ago'; };
 async function getJSON(url, opt, ms = 8000){
   const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
   try{ const r = await fetch(url, Object.assign({cache:'no-store', signal:ctl.signal}, opt)); if(!r.ok) throw new Error('HTTP '+r.status); return await r.json(); }
@@ -948,32 +949,35 @@ const strikes = []; let ws = null, wsN = 1, ltgMsgs = 0;
 const SOP = store.get('sop', {last: 0, near: null, hits: {}});
 const sopMs = () => CFG.sop.minutes * 60e3;
 function sopStrike(lat, lon, t){
-  if(Date.now() - t > sopMs()) return;
+  if(Date.now() - t > CFG.sop.siteHours * 3600e3) return;
   let best = null;
   CFG.sop.sites.forEach(site => { const d = distNm(site.pos[0], site.pos[1], lat, lon); if(!best || d < best.d) best = {d, site}; });
   if(best.d <= CFG.sop.siteRadiusNm){ const h = SOP.hits[best.site.id] || (SOP.hits[best.site.id] = []); if(!h.includes(t)) h.push(t); }   // counted once, at the nearest site
   const ts = CFG.sop.sites.find(x => x.id === CFG.sop.timerSite), dT = distNm(ts.pos[0], ts.pos[1], lat, lon);   // timer: RALS Tower only
-  if(dT <= CFG.sop.radiusNm && t > SOP.last){
+  if(dT <= CFG.sop.radiusNm && t > SOP.last && Date.now() - t < sopMs()){
     SOP.last = t; SOP.near = {d: dT, site: ts.id, dir: compass(bearing(ts.pos[0], ts.pos[1], lat, lon))}; }
   store.set('sop', SOP);
 }
 function drawSop(){
   const now = Date.now(), left = SOP.last + sopMs() - now, el = $('sop');
-  Object.keys(SOP.hits).forEach(k => SOP.hits[k] = SOP.hits[k].filter(t => now - t < sopMs()));
+  // Site strikes: own block, shown while any is under siteHours old
+  Object.keys(SOP.hits).forEach(k => SOP.hits[k] = SOP.hits[k].filter(t => now - t < CFG.sop.siteHours * 3600e3));
+  const anyHit = CFG.sop.sites.some(st => (SOP.hits[st.id] || []).length);
+  $('sopSites').hidden = !anyHit;
+  if(anyHit) $('sopSites').innerHTML = CFG.sop.sites.map(st => { const h = SOP.hits[st.id] || [];
+    return `<span title="Strikes within ${CFG.sop.siteRadiusNm} nm of ${esc(st.id)}, last ${CFG.sop.siteHours / 24} days"><b class="${h.length ? 'hit' : ''}">${h.length}</b>${esc(st.id)}${h.length ? ` <i>${ago(now - Math.max(...h))}</i>` : ''}</span>`; }).join('');
   const active = SOP.last && left > 0, recent = SOP.last && left <= 0 && left > -5 * 60e3;   // "clear" shows for 5 min
   el.hidden = !(active || recent); el.classList.toggle('ok', !active);
-  if(el.hidden) return false;
+  if(el.hidden) return anyHit;
   const mm = Math.floor(Math.max(0, left) / 60e3), ss = Math.floor(Math.max(0, left) % 60e3 / 1e3);
   $('sopLbl').textContent = active ? 'PAUSE TESTING' : 'CLEAR TO RESUME';
   $('sopClock').textContent = active ? `${mm}:${String(ss).padStart(2,'0')}` : '✓';
-  $('sopSites').innerHTML = CFG.sop.sites.map(st => { const n = (SOP.hits[st.id] || []).length;
-    return `<span title="Strikes within ${CFG.sop.siteRadiusNm} nm of ${esc(st.id)}, last ${CFG.sop.minutes} min"><b class="${n ? 'hit' : ''}">${n}</b>${esc(st.id)}</span>`; }).join('');
   $('sopNote').textContent = SOP.near ? `Last ≤ ${CFG.sop.radiusNm} nm: ${SOP.near.d.toFixed(1)} nm ${SOP.near.dir} of ${SOP.near.site} · ${ago(now - SOP.last)}` : '';
   return true;
 }
-setInterval(() => { if(drawSop() !== false) syncLtgCard(); }, 1000);
+setInterval(() => { drawSop(); syncLtgCard(); }, 1000);
 function syncLtgCard(){
-  const show = !$('sop').hidden || strikes.some(s => s.om <= 20);
+  const show = !$('sop').hidden || !$('sopSites').hidden || strikes.some(s => s.om <= 20);
   if($('ltgSec').hidden === show){ $('ltgSec').hidden = !show; fitList(); }
 }
 function lzw(s){ const d = {}; let c = s[0], old = c, out = [c], code = 256, ph;

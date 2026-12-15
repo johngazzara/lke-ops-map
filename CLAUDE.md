@@ -45,7 +45,7 @@ TFR/airspace overlay, NOTAMs (`CFG.notamUrl`). Building 562 needs coordinates fr
 
 ## Lightning SOP (`CFG.sop`)
 Strike within 5 nm of RALS Tower (`timerSite`) → "PAUSE TESTING" 30:00 countdown from the LAST such strike, then "CLEAR TO RESUME" for 5 min.
-Per-site counters: strikes within 0.3 nm of 672 / RALS (nearest site only), last 30 min. State in localStorage (`lkeops.sop`) so reloads keep it.
+Site counters (separate from the timer): strikes within 0.3 nm of 672 / RALS (nearest site only), kept 3 days (`siteHours`), with "x ago". State in localStorage (`lkeops.sop`) so reloads keep it.
 Blitzortung is unofficial and approximate: the timer is an aid, not the authority.
 
 ## Done for 24/7 use
