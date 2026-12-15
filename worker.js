@@ -18,10 +18,12 @@
 const SITE = 'https://johngazzara.github.io';           // the only site allowed to use this Worker
 const ALLOWED_ORIGINS = [SITE, 'null'];                   // 'null' = index.html opened from disk
 
+// Dec 2026: adsb.fi answers Cloudflare with 403 and airplanes.live wants an API key, so adsb.lol goes first.
+// Check /adsb/status to see which feeds answer.
 const FEEDS = [
+  (la, lo, r) => `https://api.adsb.lol/v2/point/${la}/${lo}/${r}`,
   (la, lo, r) => `https://opendata.adsb.fi/api/v2/lat/${la}/lon/${lo}/dist/${r}`,
-  (la, lo, r) => `https://api.airplanes.live/v2/point/${la}/${lo}/${r}`,
-  (la, lo, r) => `https://api.adsb.lol/v2/point/${la}/${lo}/${r}`
+  (la, lo, r) => `https://api.airplanes.live/v2/point/${la}/${lo}/${r}`
 ];
 
 export default {
@@ -90,17 +92,17 @@ async function adsb(request, url) {
   const r = Math.min(Number(url.searchParams.get('dist')) || 40, 100);
   if (!isFinite(la) || !isFinite(lo)) return new Response('Bad request', { status: 400, headers: cors });
 
-  // Last good answer, kept in this data centre's cache for 2 min, covers brief upstream outages/rate limits.
+  // Last good answer, kept in this data centre's cache for 10 min, covers brief upstream outages/rate limits.
   const cache = caches.default;
   const lastKey = new Request(`https://lke-ops.cache/adsb/${la.toFixed(2)}/${lo.toFixed(2)}/${r}`);
   for (const feed of FEEDS) {
     try {
       const res = await fetch(feed(la.toFixed(4), lo.toFixed(4), r),
-        { headers: { 'User-Agent': 'LKE-Ops-Map/1.0' }, signal: AbortSignal.timeout(4000) });
+        { headers: { 'User-Agent': 'LKE-Ops-Map/1.0' }, signal: AbortSignal.timeout(7000) });
       if (!res.ok) continue;
-      const body = await res.text();
+      const body = (await res.text()).trim();
       if (!body.startsWith('{')) continue;
-      try { await cache.put(lastKey, new Response(body, { headers: { 'Cache-Control': 'max-age=120' } })); } catch (e) {}
+      try { await cache.put(lastKey, new Response(body, { headers: { 'Cache-Control': 'max-age=600' } })); } catch (e) {}
       return new Response(body, { headers: { ...cors, 'Content-Type': 'application/json' } });
     } catch (e) { /* try the next feed */ }
   }
