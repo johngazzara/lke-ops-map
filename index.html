@@ -416,6 +416,9 @@ const CFG = {
   pinehurstMaxLon: -74.40,                  // use only Pinehurst Road segments west of this (the base's west edge)
   lakehurstSouthLat: 39.9990,               // SW corner where the base edge meets CR 539; the joint base continues south of here
   // Parachute jump circle north of the tracks, for orientation.
+  // KNEL Class D surface area (14 CFR 71, AEA NJ D Lakehurst): SFC–2,600 MSL within 4.2 NM of 40°02'00"N 74°21'13"W.
+  // Active per the Chart Supplement: Mon–Wed 1300–1700Z‡, Thu–Fri 1300–0100Z‡ (= 08–12 / 08–20 local); Class G otherwise.
+  classD: {center: [40.03333, -74.35361], radiusNm: 4.2, hours: {1:[8,12], 2:[8,12], 3:[8,12], 4:[8,20], 5:[8,20]}},
   jumpCircle: {center: [40.03653, -74.37089], radiusM: 610},   // from the mapped clearing (heath area)
   ralsTower: [40.02347, -74.39376],
   ralsHeading: 111,                         // RALS true heading toward the SE end (mapped centreline: 111° / 291°)
@@ -552,7 +555,15 @@ map.createPane('wx').style.zIndex = 420;
 map.createPane('base').style.zIndex = 360;
 map.createPane('air').style.zIndex = 650;
 
-const groups = { radar:L.layerGroup(), traffic:L.layerGroup(), trails:L.layerGroup(), lightning:L.layerGroup(), alerts:L.layerGroup(), rings:L.layerGroup(), stations:L.layerGroup(), base:L.layerGroup(), wind:L.layerGroup() };
+const groups = { airspace:L.layerGroup(), radar:L.layerGroup(), traffic:L.layerGroup(), trails:L.layerGroup(), lightning:L.layerGroup(), alerts:L.layerGroup(), rings:L.layerGroup(), stations:L.layerGroup(), base:L.layerGroup(), wind:L.layerGroup() };
+/* KNEL Class D outline: dashed blue like a sectional chart; faint when the tower is closed (Class G). */
+const clsD = L.circle(CFG.classD.center, {radius: CFG.classD.radiusNm * 1852, color:'#3b82f6', weight:2, dashArray:'10 6', fill:false, interactive:false}).addTo(groups.airspace);
+const clsDLbl = L.marker([CFG.classD.center[0] + CFG.classD.radiusNm / 60, CFG.classD.center[1]], {interactive:false, icon:L.divIcon({className:'',
+  html:'<span id="clsDLbl" style="display:block;text-align:center;font:600 11px/14px var(--mono);color:#93c5fd;text-shadow:0 0 3px #000,0 0 3px #000;white-space:nowrap">KNEL D</span>', iconSize:[90,14], iconAnchor:[45,7]})}).addTo(groups.airspace);
+function classDActive(){ const d = new Date(), h = CFG.classD.hours[d.getDay()]; return !!h && d.getHours() >= h[0] && d.getHours() < h[1]; }
+function drawClassD(){ const on = classDActive(); clsD.setStyle({opacity: on ? .9 : .5});
+  const el = document.getElementById('clsDLbl'); if(el){ el.textContent = on ? 'KNEL D' : 'KNEL D · closed'; el.style.opacity = on ? 1 : .6; } }
+drawClassD(); setTimeout(drawClassD, 1500); setInterval(drawClassD, 60e3);
 Object.values(groups).forEach(g => g.addTo(map));
 
 // range rings in statute miles, matching the lightning stand-down distances
@@ -574,6 +585,7 @@ function applyLayers(){
   document.querySelectorAll('#toggles button').forEach(b => b.setAttribute('aria-pressed', !!state[b.dataset.l]));
   ['radar','traffic','trails','lightning','alerts','rings','base','wind'].forEach(k => {
     const g = groups[k]; if(state[k] && !map.hasLayer(g)) g.addTo(map); if(!state[k] && map.hasLayer(g)) map.removeLayer(g);
+    if(k === 'base'){ const ga = groups.airspace; if(state.base && !map.hasLayer(ga)) ga.addTo(map); if(!state.base && map.hasLayer(ga)) map.removeLayer(ga); }   // Class D goes with the base outline
   });
   if(!state.traffic && map.hasLayer(groups.trails)) map.removeLayer(groups.trails);
   $('map').classList.toggle('hide-lbl', !state.labels);
