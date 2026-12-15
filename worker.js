@@ -20,6 +20,13 @@ const ALLOWED_ORIGINS = [SITE, 'null'];                   // 'null' = index.html
 
 // Dec 2026: adsb.fi answers Cloudflare with 403 and airplanes.live wants an API key, so adsb.lol goes first.
 // Check /adsb/status to see which feeds answer.
+// Keyed backup: flyitalyadsb (free key by email). Used second when the Worker secret FLYITALY_KEY is set.
+const FLYITALY = (la, lo, r) => `https://api.flyitalyadsb.com/v2/lat/${la}/lon/${lo}/dist/${r}`;
+function feedsFor(env) {
+  const list = FEEDS.map(f => [f, {}]);
+  if (env && env.FLYITALY_KEY) list.splice(1, 0, [FLYITALY, { 'X-Api-Key': env.FLYITALY_KEY }]);
+  return list;
+}
 const FEEDS = [
   (la, lo, r) => `https://api.adsb.lol/v2/point/${la}/${lo}/${r}`,
   (la, lo, r) => `https://opendata.adsb.fi/api/v2/lat/${la}/lon/${lo}/dist/${r}`,
@@ -30,12 +37,12 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/tiles/')) return tiles(request, env, ctx, url);
-    if (url.pathname === '/adsb') return adsb(request, url);
+    if (url.pathname === '/adsb') return adsb(request, url, env);
     if (url.pathname === '/adsb/status') {          // which aircraft feeds answer from Cloudflare right now (status only)
       const out = {};
-      for (const [i, feed] of FEEDS.entries()) {
+      for (const [feed, hdr] of feedsFor(env)) {
         const t = Date.now();
-        try { const r = await fetch(feed('40.0320', '-74.4011', 25), { headers: { 'User-Agent': 'LKE-Ops-Map/1.0' }, signal: AbortSignal.timeout(6000) });
+        try { const r = await fetch(feed('40.0320', '-74.4011', 25), { headers: { 'User-Agent': 'LKE-Ops-Map/1.0', ...hdr }, signal: AbortSignal.timeout(6000) });
           const body = await r.text(); out[new URL(feed('0','0',1)).host] = { status: r.status, ms: Date.now() - t, start: body.slice(0, 60) };
         } catch (e) { out[new URL(feed('0','0',1)).host] = { error: String(e), ms: Date.now() - t }; }
       }
@@ -82,7 +89,7 @@ async function tiles(request, env, ctx, url) {
 }
 
 // ---------- aircraft ----------
-async function adsb(request, url) {
+async function adsb(request, url, env) {
   const origin = request.headers.get('Origin') || 'null';
   const cors = { 'Access-Control-Allow-Origin': ALLOWED_ORIGINS.includes(origin) ? origin : SITE,
                  'Vary': 'Origin', 'Cache-Control': 'no-store' };
@@ -95,10 +102,10 @@ async function adsb(request, url) {
   // Last good answer, kept in this data centre's cache for 10 min, covers brief upstream outages/rate limits.
   const cache = caches.default;
   const lastKey = new Request(`https://lke-ops.cache/adsb/${la.toFixed(2)}/${lo.toFixed(2)}/${r}`);
-  for (const feed of FEEDS) {
+  for (const [feed, hdr] of feedsFor(env)) {
     try {
       const res = await fetch(feed(la.toFixed(4), lo.toFixed(4), r),
-        { headers: { 'User-Agent': 'LKE-Ops-Map/1.0' }, signal: AbortSignal.timeout(7000) });
+        { headers: { 'User-Agent': 'LKE-Ops-Map/1.0', ...hdr }, signal: AbortSignal.timeout(7000) });
       if (!res.ok) continue;
       const body = (await res.text()).trim();
       if (!body.startsWith('{')) continue;

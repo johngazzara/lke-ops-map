@@ -284,8 +284,10 @@ details.rawd{margin-top:4px}
 .fc svg{width:24px;height:24px;margin:1px 0}
 .fc .hi{font:700 13px var(--mono);color:var(--ink)}.fc .lo{font:12px var(--mono)}
 .fc .pp{color:#60a5fa;font-weight:600}.fc .pp.z{opacity:.35}
+.fh{grid-template-columns:repeat(8,minmax(0,1fr));margin-bottom:6px}.fh svg{width:20px;height:20px}
 </style>
   <section class="sec" id="fcSec" hidden>
+    <div class="card fc fh" id="fh"></div>
     <div class="card fc" id="fc"></div>
   </section>
 
@@ -1349,8 +1351,17 @@ function wxGlyph(code){
 async function loadForecast(){
   try{
     const [la, lo] = CFG.center;
-    const j = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&temperature_unit=fahrenheit&timezone=America%2FNew_York&forecast_days=7`);
+    const j = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&hourly=weather_code,temperature_2m,precipitation_probability&forecast_hours=9&temperature_unit=fahrenheit&timezone=America%2FNew_York&forecast_days=7`);
     const d = j.daily; if(!d || !d.time) throw new Error('no data');
+    // Hourly strip: the next 8 hours (skip the hour already under way)
+    const h = j.hourly;
+    if(h && h.time){
+      $('fh').innerHTML = h.time.slice(1, 9).map((t, i) => {
+        const hr = new Date(t).getHours(), lbl = hr === 0 ? '12am' : hr === 12 ? '12pm' : hr < 12 ? hr + 'am' : (hr - 12) + 'pm';
+        const pp = h.precipitation_probability[i + 1] ?? 0;
+        return `<div><span class="d">${lbl}</span>${wxGlyph(h.weather_code[i + 1])}<span class="hi">${Math.round(h.temperature_2m[i + 1])}°</span><span class="pp${pp < 20 ? ' z' : ''}">${pp}%</span></div>`;
+      }).join('');
+    }
     $('fc').innerHTML = d.time.map((day, i) => {
       const name = i === 0 ? 'Today' : new Date(day + 'T12:00').toLocaleDateString([], {weekday:'short'});
       const pp = d.precipitation_probability_max[i] ?? 0;
