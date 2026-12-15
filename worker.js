@@ -46,9 +46,10 @@ function openskyToAc(body, la, lo, r) {
   }
   return JSON.stringify({ ac, total: ac.length, src: 'opensky' });
 }
+// adsb.fi is paused (not called at all) from 15 Dec 2026 so a temporary block can expire. Test with /adsb/status?fi=1 (one call).
+const ADSBFI = (la, lo, r) => `https://opendata.adsb.fi/api/v2/lat/${la}/lon/${lo}/dist/${r}`;
 const FEEDS = [
   (la, lo, r) => `https://api.adsb.lol/v2/point/${la}/${lo}/${r}`,
-  (la, lo, r) => `https://opendata.adsb.fi/api/v2/lat/${la}/lon/${lo}/dist/${r}`,
   (la, lo, r) => `https://api.airplanes.live/v2/point/${la}/${lo}/${r}`
 ];
 
@@ -59,7 +60,8 @@ export default {
     if (url.pathname === '/adsb') return adsb(request, url, env);
     if (url.pathname === '/adsb/status') {          // which aircraft feeds answer from Cloudflare right now (status only)
       const out = {};
-      for (const [feed, hdr, conv] of feedsFor(env)) {
+      const checks = feedsFor(env); if (url.searchParams.get('fi') === '1') checks.push([ADSBFI, {}]);   // adsb.fi only when asked
+      for (const [feed, hdr, conv] of checks) {
         const t = Date.now();
         try { const r = await fetch(feed('40.0320', '-74.4011', 25, 40.032), { headers: { 'User-Agent': 'LKE-Ops-Map/1.0', ...hdr }, signal: AbortSignal.timeout(6000) });
           let body = (await r.text()).trim(); if (conv && r.ok && body.startsWith('{')) { try { body = conv(body, 40.032, -74.4011, 25); } catch (e) {} } let count = null; try { const j = JSON.parse(body); count = (j.ac || j.aircraft || []).length; } catch (e) {}
