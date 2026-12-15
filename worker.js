@@ -102,6 +102,10 @@ async function adsb(request, url, env) {
   // Last good answer, kept in this data centre's cache for 10 min, covers brief upstream outages/rate limits.
   const cache = caches.default;
   const lastKey = new Request(`https://lke-ops.cache/adsb/${la.toFixed(2)}/${lo.toFixed(2)}/${r}`);
+  // All screens ask for the same area, so share one upstream request every 5 s (keeps us well under the feeds' ~1 req/s limits).
+  const freshKey = new Request(`https://lke-ops.cache/adsb-now/${la.toFixed(2)}/${lo.toFixed(2)}/${r}`);
+  const fresh = await cache.match(freshKey);
+  if (fresh) return new Response(fresh.body, { headers: { ...cors, 'Content-Type': 'application/json' } });
   for (const [feed, hdr] of feedsFor(env)) {
     try {
       const res = await fetch(feed(la.toFixed(4), lo.toFixed(4), r),
@@ -110,6 +114,7 @@ async function adsb(request, url, env) {
       const body = (await res.text()).trim();
       if (!body.startsWith('{')) continue;
       try { await cache.put(lastKey, new Response(body, { headers: { 'Cache-Control': 'max-age=600' } })); } catch (e) {}
+      try { await cache.put(freshKey, new Response(body, { headers: { 'Cache-Control': 'max-age=5' } })); } catch (e) {}
       return new Response(body, { headers: { ...cors, 'Content-Type': 'application/json' } });
     } catch (e) { /* try the next feed */ }
   }
