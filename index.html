@@ -952,11 +952,16 @@ function sopStrike(lat, lon, t){
   if(Date.now() - t > CFG.sop.siteHours * 3600e3) return;
   let best = null;
   CFG.sop.sites.forEach(site => { const d = distNm(site.pos[0], site.pos[1], lat, lon); if(!best || d < best.d) best = {d, site}; });
-  if(best.d <= CFG.sop.siteRadiusNm){ const h = SOP.hits[best.site.id] || (SOP.hits[best.site.id] = []); if(!h.includes(t)) h.push(t); }   // counted once, at the nearest site
+  let report = false;
+  if(best.d <= CFG.sop.siteRadiusNm){ const h = SOP.hits[best.site.id] || (SOP.hits[best.site.id] = []);
+    if(!h.some(x => Math.abs(x - t) < 2000)){ h.push(t); report = true; } }   // counted once, at the nearest site
   const ts = CFG.sop.sites.find(x => x.id === CFG.sop.timerSite), dT = distNm(ts.pos[0], ts.pos[1], lat, lon);   // timer: RALS Tower only
   if(dT <= CFG.sop.radiusNm && t > SOP.last && Date.now() - t < sopMs()){
-    SOP.last = t; SOP.near = {d: dT, site: ts.id, dir: compass(bearing(ts.pos[0], ts.pos[1], lat, lon))}; }
+    SOP.last = t; SOP.near = {d: dT, site: ts.id, dir: compass(bearing(ts.pos[0], ts.pos[1], lat, lon))}; report = true; }
   store.set('sop', SOP);
+  // Report to the Worker so every screen shares the record (it ignores duplicates and strikes over 15 min old)
+  if(report && CFG.worker && Date.now() - t < 15 * 60e3)
+    fetch(`${CFG.worker}/ltg`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({lat, lon, t})}).catch(() => {});
 }
 function drawSop(){
   const now = Date.now(), left = SOP.last + sopMs() - now, el = $('sop');
@@ -976,6 +981,18 @@ function drawSop(){
   return true;
 }
 setInterval(() => { drawSop(); syncLtgCard(); }, 1000);
+/* Shared record from the Worker: site strikes and the RALS timer seen by any screen (merged with this screen's own). */
+async function loadSharedLtg(){
+  if(!CFG.worker) return;
+  try{
+    const r = await fetch(`${CFG.worker}/ltg`, {cache:'no-store'}); if(!r.ok) return; const rec = await r.json();
+    (rec.hits || []).forEach(x => { const h = SOP.hits[x.site] || (SOP.hits[x.site] = []); if(!h.some(t => Math.abs(t - x.t) < 2000)) h.push(x.t); });
+    if(rec.last && rec.last.t > SOP.last){ const ts = CFG.sop.sites.find(x => x.id === CFG.sop.timerSite);
+      SOP.last = rec.last.t; SOP.near = {d: rec.last.d, site: ts.id, dir: compass(bearing(ts.pos[0], ts.pos[1], rec.last.lat, rec.last.lon))}; }
+    store.set('sop', SOP); drawSop(); syncLtgCard();
+  }catch(e){}
+}
+loadSharedLtg(); setInterval(loadSharedLtg, 60e3);
 function syncLtgCard(){
   const show = !$('sop').hidden || !$('sopSites').hidden || strikes.some(s => s.om <= 20);
   if($('ltgSec').hidden === show){ $('ltgSec').hidden = !show; fitList(); }

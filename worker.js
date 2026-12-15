@@ -59,6 +59,7 @@ export default {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/tiles/')) return tiles(request, env, ctx, url);
     if (url.pathname === '/adsb') return adsb(request, url, env);
+    if (url.pathname === '/ltg') return ltgShared(request, env);
     if (url.pathname === '/adsb/status') {          // which aircraft feeds answer from Cloudflare right now (status only)
       const out = {};
       const checks = feedsFor(env); if (url.searchParams.get('fi') === '1') checks.push([ADSBFI, {}]);
@@ -287,3 +288,46 @@ async function photoGet(request, env, url) {
   if (!r.value) return new Response('Not found', { status: 404 });
   return new Response(r.value, { headers: { 'Content-Type': (r.metadata && r.metadata.type) || 'image/jpeg', 'Cache-Control': 'public, max-age=86400' } });
 }
+
+// ---------- shared lightning record (SOP) ----------
+// Screens report strikes they see near the test sites; every screen reads the same record, so a TV that was off still shows them.
+// One KV key ("ltg"), no list operations. Sites and radii match CFG.sop in index.html.
+const LTG_SITES = { '672': [40.03200, -74.40106], 'RALS': [40.02347, -74.39376] };
+const LTG_TIMER_SITE = 'RALS', LTG_TIMER_NM = 5, LTG_SITE_NM = 0.3, LTG_KEEP_MS = 72 * 3600e3, LTG_TIMER_MS = 30 * 60e3;
+let LTG_MEM = null;                        // {t, rec}: last read, reused 30 s
+const ltgPost = new Map();                 // per-IP post counter (this instance)
+const nmBetween = (a, b) => Math.hypot((a[0] - b[0]) * 60, (a[1] - b[1]) * 60 * Math.cos(a[0] * Math.PI / 180));
+async function ltgRead(env) {
+  if (LTG_MEM && Date.now() - LTG_MEM.t < 30e3) return LTG_MEM.rec;
+  let rec = null; try { rec = await env.HEADLINES.get('ltg', 'json'); } catch (e) {}
+  rec = rec || { hits: [], last: null };
+  LTG_MEM = { t: Date.now(), rec }; return rec;
+}
+async function ltgShared(request, env) {
+  const c = corsFor(request, { 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', 'Cache-Control': 'no-store' });
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: c.headers });
+  if (!c.ok) return jres({ error: 'origin' }, 403, c.headers);
+  const now = Date.now(), rec = await ltgRead(env);
+  rec.hits = rec.hits.filter(h => now - h.t < LTG_KEEP_MS);
+  if (request.method === 'GET') return jres(rec, 200, c.headers);
+  if (request.method !== 'POST') return jres({ error: 'method' }, 405, c.headers);
+  // light abuse guard: 60 reports per IP per hour on this instance
+  const ip = request.headers.get('CF-Connecting-IP') || '?', pc = ltgPost.get(ip) || { n: 0, t: now };
+  if (now - pc.t > 3600e3) { pc.n = 0; pc.t = now; }
+  if (++pc.n > 60) return jres({ error: 'rate' }, 429, c.headers);
+  ltgPost.set(ip, pc);
+  let b; try { b = await request.json(); } catch (e) { return jres({ error: 'json' }, 400, c.headers); }
+  const lat = +b.lat, lon = +b.lon, t = +b.t;
+  if (!isFinite(lat) || !isFinite(lon) || !isFinite(t) || t > now + 60e3 || now - t > 15 * 60e3) return jres({ error: 'bad strike' }, 400, c.headers);
+  let changed = false;
+  // nearest site within LTG_SITE_NM → site hit (deduplicated: same site within 2 s)
+  const near = Object.entries(LTG_SITES).map(([id, p]) => [id, nmBetween(p, [lat, lon])]).sort((x, y) => x[1] - y[1])[0];
+  if (near[1] <= LTG_SITE_NM && !rec.hits.some(h => h.site === near[0] && Math.abs(h.t - t) < 2000)) {
+    rec.hits.push({ site: near[0], t, lat: +lat.toFixed(4), lon: +lon.toFixed(4) }); changed = true; }
+  // timer: latest strike within LTG_TIMER_NM of RALS; stored only if it moves the clock by 30 s or more (saves KV writes)
+  const dT = nmBetween(LTG_SITES[LTG_TIMER_SITE], [lat, lon]);
+  if (dT <= LTG_TIMER_NM && (!rec.last || t > rec.last.t + 30e3)) { rec.last = { t, d: +dT.toFixed(2), lat: +lat.toFixed(4), lon: +lon.toFixed(4) }; changed = true; }
+  if (changed) { await env.HEADLINES.put('ltg', JSON.stringify(rec), { expirationTtl: 4 * 86400 }); LTG_MEM = { t: now, rec }; }
+  return jres({ ok: true, changed }, 200, c.headers);
+}
+
