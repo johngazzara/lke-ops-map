@@ -60,7 +60,9 @@ export default {
     if (url.pathname === '/adsb') return adsb(request, url, env);
     if (url.pathname === '/adsb/status') {          // which aircraft feeds answer from Cloudflare right now (status only)
       const out = {};
-      const checks = feedsFor(env); if (url.searchParams.get('fi') === '1') checks.push([ADSBFI, {}]);   // adsb.fi only when asked
+      const checks = feedsFor(env); if (url.searchParams.get('fi') === '1') checks.push([ADSBFI, {}]);
+      if (url.searchParams.get('try') === '1')   // one-off check of other candidate feeds
+        checks.push([(la, lo, r) => `https://api.adsb.one/v2/point/${la}/${lo}/${r}`, {}]);   // adsb.fi only when asked
       for (const [feed, hdr, conv] of checks) {
         const t = Date.now();
         try { const r = await fetch(feed('40.0320', '-74.4011', 25, 40.032), { headers: { 'User-Agent': 'LKE-Ops-Map/1.0', ...hdr }, signal: AbortSignal.timeout(6000) });
