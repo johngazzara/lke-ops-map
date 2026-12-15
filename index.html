@@ -418,7 +418,7 @@ const CFG = {
   // Parachute jump circle north of the tracks, for orientation.
   // KNEL Class D surface area (14 CFR 71, AEA NJ D Lakehurst): SFC–2,600 MSL within 4.2 NM of 40°02'00"N 74°21'13"W.
   // Active per the Chart Supplement: Mon–Wed 1300–1700Z‡, Thu–Fri 1300–0100Z‡ (= 08–12 / 08–20 local); Class G otherwise.
-  classD: {center: [40.03333, -74.35361], radiusNm: 4.2, hours: {1:[8,12], 2:[8,12], 3:[8,12], 4:[8,20], 5:[8,20]}},
+  classD: {show: false, center: [40.03333, -74.35361],   // hidden for now (user, 15 Dec 2026) radiusNm: 4.2, hours: {1:[8,12], 2:[8,12], 3:[8,12], 4:[8,20], 5:[8,20]}},
   jumpCircle: {center: [40.03653, -74.37089], radiusM: 610},   // from the mapped clearing (heath area)
   ralsTower: [40.02347, -74.39376],
   ralsHeading: 111,                         // RALS true heading toward the SE end (mapped centreline: 111° / 291°)
@@ -563,7 +563,7 @@ const clsDLbl = L.marker([CFG.classD.center[0] + CFG.classD.radiusNm / 60, CFG.c
 function classDActive(){ const d = new Date(), h = CFG.classD.hours[d.getDay()]; return !!h && d.getHours() >= h[0] && d.getHours() < h[1]; }
 function drawClassD(){ const on = classDActive(); clsD.setStyle({opacity: on ? .9 : .5});
   const el = document.getElementById('clsDLbl'); if(el){ el.textContent = on ? 'KNEL D' : 'KNEL D · closed'; el.style.opacity = on ? 1 : .6; } }
-drawClassD(); setTimeout(drawClassD, 1500); setInterval(drawClassD, 60e3);
+if(CFG.classD.show){ drawClassD(); setTimeout(drawClassD, 1500); setInterval(drawClassD, 60e3); } else groups.airspace.clearLayers();
 Object.values(groups).forEach(g => g.addTo(map));
 
 // range rings in statute miles, matching the lightning stand-down distances
