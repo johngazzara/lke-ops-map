@@ -29,6 +29,16 @@ export default {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/tiles/')) return tiles(request, env, ctx, url);
     if (url.pathname === '/adsb') return adsb(request, url);
+    if (url.pathname === '/adsb/status') {          // which aircraft feeds answer from Cloudflare right now (status only)
+      const out = {};
+      for (const [i, feed] of FEEDS.entries()) {
+        const t = Date.now();
+        try { const r = await fetch(feed('40.0320', '-74.4011', 25), { headers: { 'User-Agent': 'LKE-Ops-Map/1.0' }, signal: AbortSignal.timeout(6000) });
+          const body = await r.text(); out[new URL(feed('0','0',1)).host] = { status: r.status, ms: Date.now() - t, start: body.slice(0, 60) };
+        } catch (e) { out[new URL(feed('0','0',1)).host] = { error: String(e), ms: Date.now() - t }; }
+      }
+      return new Response(JSON.stringify(out), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+    }
     if (url.pathname === '/news') return news(request);
     if (url.pathname === '/submit') return submit(request, env);
     if (url.pathname === '/headlines') return headlines(request, env, ctx);
