@@ -25,7 +25,7 @@ const FLYITALY = (la, lo, r) => `https://api.flyitalyadsb.com/v2/lat/${la}/lon/$
 function feedsFor(env) {
   const list = FEEDS.map(f => [f, {}]);
   if (env && env.FLYITALY_KEY) list.splice(1, 0, [FLYITALY, { 'X-Api-Key': env.FLYITALY_KEY }]);
-  list.push([OPENSKY, {}, openskyToAc]);   // last resort: OpenSky, keyless (limited daily credits), different format
+  // OpenSky (OPENSKY/openskyToAc below) times out from Cloudflare (Dec 2026), so it is not in the chain.
   return list;
 }
 const ADSB_MEM = new Map();
