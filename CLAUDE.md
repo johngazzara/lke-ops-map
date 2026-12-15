@@ -40,12 +40,17 @@ No test suite. Render with Playwright (headless Chromium), routing network calls
 `python3 -m http.server` so `data/lakehurst.json` loads, and screenshot both zoomed out and zoomed in to the base.
 
 ## Ideas not done yet
-Auto-reload when a new version is published, lightning stand-down timer (30 min after last strike ≤ 5 mi),
+Auto-reload when a new version is published,
 TFR/airspace overlay, NOTAMs (`CFG.notamUrl`). Building 562 needs coordinates from the user.
+
+## Lightning SOP (`CFG.sop`)
+Strike within 5 nm of 672 or RALS Tower → "PAUSE TESTING" 30:00 countdown from the LAST such strike, then "CLEAR TO RESUME" for 5 min.
+Per-site counters: strikes within 0.3 nm of 672 / RALS (nearest site only), last 30 min. State in localStorage (`lkeops.sop`) so reloads keep it.
+Blitzortung is unofficial and approximate: the timer is an aid, not the authority.
 
 ## Done for 24/7 use
 TV lite mode (`LITE`): auto on Tizen/webOS/Xibo user agents, or `?tv=1` (`?tv=0` off). One radar frame, no CSS
-filters/blur/shadows, CARTO dark tiles instead of the inverted filter, no wind grid, 10 s traffic poll, reload every 4 h.
+filters/blur/shadows, CARTO dark tiles instead of the inverted filter, no wind grid, 15 s traffic poll (10 s in browsers), reload every 4 h. Worker shares one upstream aircraft call per ~8 s and backs off 30 s after a 429.
 Sidebar can be hidden with the tab on the map's right edge (remembered per browser).
 `KEEP` block: nightly reload 03:30, reload if aircraft and weather both stop updating for 15 min, reload if JS heap > 70%.
 Controls/cursor auto-hide after 5 s idle; map returns to the 10 nm home view after 60 s; auto zoom-out to 20 nm for

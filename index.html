@@ -259,6 +259,14 @@ details.rawd summary::-webkit-details-marker{display:none}
 .taf div{height:30px}.taf svg{width:9px;height:9px}.taf b{font-size:8px}
 .tafKey{display:none}
 details.rawd{margin-top:4px}
+.sop{text-align:center;margin-bottom:8px}
+.sopT{display:flex;justify-content:center;align-items:baseline;gap:12px;color:#fca5a5;font:700 13px var(--sans,inherit);letter-spacing:1px}
+.sopT b{font:700 34px var(--mono);color:#fff;letter-spacing:0}
+.sop.ok .sopT{color:#86efac}
+.sopSites{display:flex;justify-content:center;gap:22px;margin-top:4px;font-size:12px;color:var(--dim)}
+.sopSites b{font:700 22px var(--mono);color:var(--ink);margin-right:4px}.sopSites b.hit{color:#f87171}
+.sopNote{font-size:12px;color:var(--ink);margin-top:2px}.sopNote:empty{display:none}
+.sop:not([hidden]) + .ltgRow b{font-size:14px}.sop:not([hidden]) + .ltgRow .near{display:none}.sop:not([hidden]) + .ltgRow .bolt{display:none}
 .ltgRow{display:flex;justify-content:center;gap:14px;align-items:baseline;flex-wrap:wrap;font-size:11px;color:var(--dim)}
 .cdRow .ico{width:22px;height:22px;flex:none;align-self:center;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .cdRow{display:flex;justify-content:space-around;gap:14px;flex-wrap:wrap;align-items:baseline;font-size:12px;color:var(--dim)}
@@ -293,6 +301,11 @@ details.rawd{margin-top:4px}
 
   <section class="sec" id="ltgSec" hidden>
     <div class="card">
+      <div class="sop" id="sop" hidden>
+        <div class="sopT"><span id="sopLbl">PAUSE TESTING</span><b id="sopClock">30:00</b></div>
+        <div class="sopSites" id="sopSites"></div>
+        <div class="sopNote" id="sopNote"></div>
+      </div>
       <div class="ltgRow" title="Lightning strikes in the last 15 min"><svg class="bolt" viewBox="0 0 24 24" aria-label="Lightning, last 15 min"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg><span><b id="l5">0</b>≤ 5 nm</span><span><b id="l15">0</b>≤ 10 nm</span><span><b id="l30">0</b>≤ 15 nm</span><span><b id="l20">0</b>≤ 20 nm</span>
         <span class="near" id="ltgNear"></span></div>
     </div>
@@ -412,11 +425,15 @@ const CFG = {
   homeField: 'KNEL',        // our own field; the card says "nearest reporting" when it is showing another station
   freshMin: 90,             // a METAR older than this is not used to pick the card's station
   trafficRadiusNm: 25,                     // covers the 20 nm zoom-out with margin; less to draw
-  trafficPollMs: 5000,
+  trafficPollMs: 10000,                    // browsers; TVs 15 s (one free feed left, keep it gentle)
   wxPollMs: 5 * 60e3,
   alertPollMs: 2 * 60e3,
   strikeKeepMs: 15 * 60e3,
   ltgRadiusNm: 25,
+  // Lightning SOP: a strike within radiusNm of any site pauses testing for `minutes` after the LAST such strike.
+  // Site counters: strikes within siteRadiusNm of each site in the last `minutes` (Blitzortung positions are approximate).
+  sop: {radiusNm: 5, minutes: 30, siteRadiusNm: 0.3,   // 0.3 nm ≈ 550 m; 672 and RALS Tower are ~0.6 nm apart
+        sites: [{id:'672', pos:[40.03200, -74.40106]}, {id:'RALS', pos:[40.02347, -74.39376]}]},
   // Day countdowns under the lightning card. date = local YYYY-MM-DD; yearly:true rolls over to next year.
   // A one-off countdown shows "today" on the day and disappears after it.
   countdowns: [
@@ -443,7 +460,7 @@ const PHONE = matchMedia('(pointer:coarse)').matches && Math.min(screen.width, s
 if(PHONE) document.body.classList.add('phone');
 const LITE = /[?&]tv=1/.test(location.search) || (!/[?&]tv=0/.test(location.search) && /Tizen|SMART-TV|SmartTV|Web0S|webOS|NetCast|HbbTV|Xibo/i.test(navigator.userAgent));
 document.documentElement.classList.toggle('lite', LITE);
-if(LITE) CFG.trafficPollMs = 10000;
+if(LITE) CFG.trafficPollMs = 15000;
 let origin = CFG.center;                 // the picked "Center on" spot (rings, home view, lightning distances)
 const KEEP = {reloadAt: '03:30', staleMin: 15, heapPct: 0.7, liteReloadHrs: 4};
 const health = {ac: Date.now(), wx: Date.now()};
@@ -925,6 +942,38 @@ loadTraffic(); setInterval(loadTraffic, CFG.trafficPollMs);
 
 /* ======================== LIGHTNING (Blitzortung community feed) ======================== */
 const strikes = []; let ws = null, wsN = 1, ltgMsgs = 0;
+/* SOP state survives page reloads (TVs reload every few hours): time of the last strike within sop.radiusNm of a site,
+   and the times of strikes within sop.siteRadiusNm of each site. */
+const SOP = store.get('sop', {last: 0, near: null, hits: {}});
+const sopMs = () => CFG.sop.minutes * 60e3;
+function sopStrike(lat, lon, t){
+  if(Date.now() - t > sopMs()) return;
+  let best = null;
+  CFG.sop.sites.forEach(site => { const d = distNm(site.pos[0], site.pos[1], lat, lon); if(!best || d < best.d) best = {d, site}; });
+  if(best.d <= CFG.sop.siteRadiusNm){ const h = SOP.hits[best.site.id] || (SOP.hits[best.site.id] = []); if(!h.includes(t)) h.push(t); }   // counted once, at the nearest site
+  if(best.d <= CFG.sop.radiusNm && t > SOP.last){
+    SOP.last = t; SOP.near = {d: best.d, site: best.site.id, dir: compass(bearing(best.site.pos[0], best.site.pos[1], lat, lon))}; }
+  store.set('sop', SOP);
+}
+function drawSop(){
+  const now = Date.now(), left = SOP.last + sopMs() - now, el = $('sop');
+  Object.keys(SOP.hits).forEach(k => SOP.hits[k] = SOP.hits[k].filter(t => now - t < sopMs()));
+  const active = SOP.last && left > 0, recent = SOP.last && left <= 0 && left > -5 * 60e3;   // "clear" shows for 5 min
+  el.hidden = !(active || recent); el.classList.toggle('ok', !active);
+  if(el.hidden) return false;
+  const mm = Math.floor(Math.max(0, left) / 60e3), ss = Math.floor(Math.max(0, left) % 60e3 / 1e3);
+  $('sopLbl').textContent = active ? 'PAUSE TESTING' : 'CLEAR TO RESUME';
+  $('sopClock').textContent = active ? `${mm}:${String(ss).padStart(2,'0')}` : '✓';
+  $('sopSites').innerHTML = CFG.sop.sites.map(st => { const n = (SOP.hits[st.id] || []).length;
+    return `<span title="Strikes within ${CFG.sop.siteRadiusNm} nm of ${esc(st.id)}, last ${CFG.sop.minutes} min"><b class="${n ? 'hit' : ''}">${n}</b>${esc(st.id)}</span>`; }).join('');
+  $('sopNote').textContent = SOP.near ? `Last ≤ ${CFG.sop.radiusNm} nm: ${SOP.near.d.toFixed(1)} nm ${SOP.near.dir} of ${SOP.near.site} · ${ago(now - SOP.last)}` : '';
+  return true;
+}
+setInterval(() => { if(drawSop() !== false) syncLtgCard(); }, 1000);
+function syncLtgCard(){
+  const show = !$('sop').hidden || strikes.some(s => s.om <= 20);
+  if($('ltgSec').hidden === show){ $('ltgSec').hidden = !show; fitList(); }
+}
 function lzw(s){ const d = {}; let c = s[0], old = c, out = [c], code = 256, ph;
   for(let i = 1; i < s.length; i++){ const cc = s.charCodeAt(i);
     ph = cc < 256 ? s[i] : (d[cc] !== undefined ? d[cc] : old + c);
@@ -945,7 +994,7 @@ function connectLtg(){
 function addStrike(lat, lon, mi, t){
   const mk = L.marker([lat,lon], {interactive:false, icon:L.divIcon({className:'', iconSize:[18,18], iconAnchor:[9,9],
     html:'<svg width="18" height="18" viewBox="0 0 18 18"><path d="M10 1 3 10h5l-1 7 7-9H9l1-7Z" fill="#facc15" stroke="#000" stroke-width=".8"/></svg>'})}).addTo(groups.lightning);
-  strikes.push({lat, lon, mi, t, mk});
+  strikes.push({lat, lon, mi, t, mk}); sopStrike(lat, lon, t);
   const on = distNm(origin[0], origin[1], lat, lon);
   if(t > loadedAt && on > CFG.homeRadiusNm && on <= CFG.autoZoom.outRadiusNm)   // only strikes after the page loaded, not the backlog
     autoZoomOut(`⚡ Lightning ${on.toFixed(0)} nm ${compass(bearing(origin[0], origin[1], lat, lon))}`);
@@ -958,11 +1007,13 @@ function updateLtg(){
   strikes.forEach(s => { s.om = distNm(origin[0], origin[1], s.lat, s.lon); });   // nautical miles from the picked centre
   const c = r => strikes.filter(s => s.om <= r).length;
   $('l5').textContent = c(5); $('l15').textContent = c(10); $('l30').textContent = c(15); $('l20').textContent = c(20);
-  const showLtg = c(20) > 0; if($('ltgSec').hidden === showLtg){ $('ltgSec').hidden = !showLtg; fitList(); }   // card only while strikes are within 20 nm
+  drawSop(); syncLtgCard();   // card while strikes are within 20 nm, or while the SOP timer / all-clear shows
   const near = strikes.reduce((a,s) => !a || s.om < a.om ? s : a, null), last = strikes.reduce((a,s) => !a || s.t > a.t ? s : a, null);
   $('ltgNear').textContent = near ? `Closest ${near.om.toFixed(1)} nm ${compass(bearing(origin[0],origin[1],near.lat,near.lon))} · latest ${ago(now - last.t)}` : '';
   const b = $('ltgBanner'), in5 = strikes.filter(s => s.om <= 5), in15 = strikes.filter(s => s.om <= 15);
-  if(in5.length){ b.style.display = 'block'; b.className = 'hud red'; b.textContent = `⚡ Lightning within 5 nm · ${ago(now - Math.max(...in5.map(s => s.t)))}`; }
+  if(SOP.last && now - SOP.last < sopMs()){ const left = SOP.last + sopMs() - now;
+    b.style.display = 'block'; b.className = 'hud red'; b.textContent = `⚡ Pause testing · ${Math.ceil(left / 60e3)} min left`; }
+  else if(in5.length){ b.style.display = 'block'; b.className = 'hud red'; b.textContent = `⚡ Lightning within 5 nm · ${ago(now - Math.max(...in5.map(s => s.t)))}`; }
   else if(in15.length){ b.style.display = 'block'; b.className = 'hud'; b.textContent = `⚡ Lightning within 15 nm · ${ago(now - Math.max(...in15.map(s => s.t)))}`; }
   else b.style.display = 'none';
 }

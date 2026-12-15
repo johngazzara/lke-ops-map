@@ -29,6 +29,7 @@ function feedsFor(env) {
   return list;
 }
 const ADSB_MEM = new Map();
+let ADSB_BACKOFF = 0;
 // OpenSky: a box around the point; answer converted to the ADS-B Exchange v2 shape ({ac:[...]}) the page reads.
 const OPENSKY = (la, lo, r, lat) => { const dy = r / 60, dx = r / 60 / Math.cos(lat * Math.PI / 180);
   return `https://opensky-network.org/api/states/all?lamin=${(+la - dy).toFixed(3)}&lomin=${(+lo - dx).toFixed(3)}&lamax=${(+la + dy).toFixed(3)}&lomax=${(+lo + dx).toFixed(3)}`; };
@@ -127,11 +128,13 @@ async function adsb(request, url, env) {
   // reuse an answer under 5 s old so screens share one upstream request, and keep the last good one 10 min for outages.
   const key = `${la.toFixed(2)},${lo.toFixed(2)},${r}`, mem = ADSB_MEM.get(key), now = Date.now();
   const send = (body, stale) => new Response(body, { headers: { ...cors, 'Content-Type': 'application/json', ...(stale ? { 'X-Stale': '1' } : {}) } });
-  if (mem && now - mem.t < 5000) return send(mem.body);
+  if (mem && now - mem.t < 8000) return send(mem.body);
+  if (ADSB_BACKOFF > now && mem) return send(mem.body, true);   // a feed said "too many requests": wait, serve the last list
   for (const [feed, hdr, convert] of feedsFor(env)) {
     try {
       const res = await fetch(feed(la.toFixed(4), lo.toFixed(4), r, la),
         { headers: { 'User-Agent': 'LKE-Ops-Map/1.0', ...hdr }, signal: AbortSignal.timeout(7000) });
+      if (res.status === 429) { ADSB_BACKOFF = now + 30e3; continue; }
       if (!res.ok) continue;
       let body = (await res.text()).trim();
       if (!body.startsWith('{')) continue;
