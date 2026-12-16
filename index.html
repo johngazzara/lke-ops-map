@@ -1358,7 +1358,7 @@ async function loadBase(){
         // centred just above the outline's northern edge, so it never sits on the line
         const bb = L.latLngBounds(lines.flat());
         L.marker([bb.getNorth(), bb.getCenter().lng], {pane:'base', interactive:false, icon:L.divIcon({className:'', iconSize:null,
-          html:'<span style="position:absolute;transform:translate(-50%,calc(-100% - 6px));font:700 13px Inter,sans-serif;color:#f8fafc;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;white-space:nowrap">NAES Lakehurst</span>'})}).addTo(groups.base); }
+          html:'<span style="position:absolute;transform:translate(-50%,calc(-100% - 6px));font:700 13px Inter,sans-serif;color:#f8fafc;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;white-space:nowrap">NAWCAD Lakehurst</span>'})}).addTo(groups.base); }
     });
     // Close the outline along Pinehurst Road between where the perimeter meets it.
     if(crossLats.length >= 2 && !j.lakehurstOutline){
