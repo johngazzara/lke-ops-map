@@ -603,6 +603,7 @@ drawRings();
 /* ======================== LAYER TOGGLES ======================== */
 const state = Object.assign({radar:true,traffic:true,labels:true,trails:true,lightning:true,alerts:true,rings:true,base:true,wind:false,basemap:'sat'}, store.get('layers', {}));
 let baseNow = null;
+let alertCount = 0;   // active NWS alerts (the panel box shows only when > 0 and the NWS toggle is on)
 function applyLayers(){
   document.querySelectorAll('#toggles button').forEach(b => b.setAttribute('aria-pressed', !!state[b.dataset.l]));
   ['radar','traffic','trails','lightning','alerts','rings','base','wind'].forEach(k => {
@@ -610,6 +611,7 @@ function applyLayers(){
     if(k === 'base'){ const ga = groups.airspace; if(state.base && !map.hasLayer(ga)) ga.addTo(map); if(!state.base && map.hasLayer(ga)) map.removeLayer(ga); }   // Class D goes with the base outline
   });
   if(!state.traffic && map.hasLayer(groups.trails)) map.removeLayer(groups.trails);
+  { const as = $('alertSec'); if(as){ const h = !state.alerts || !alertCount; if(as.hidden !== h){ as.hidden = h; if(typeof fitList === 'function') fitList(); } } }   // NWS toggle also hides the panel box
   $('map').classList.toggle('hide-lbl', !state.labels);
   if(state.labels && !map.hasLayer(groups.stations)) groups.stations.addTo(map);              // Labels off also hides the weather stations
   if(!state.labels && map.hasLayer(groups.stations)) map.removeLayer(groups.stations);
@@ -1593,8 +1595,8 @@ async function loadAlerts(){
     $('alerts').innerHTML = f.length ? f.map(x => { const p = x.properties;
       return `<div class="alert">${icon(alertIcon(p.event))}<div><b>NWS ${esc(p.event)}</b><small>until ${esc(p.ends||p.expires ? new Date(p.ends||p.expires).toLocaleString([], {weekday:'short',hour:'2-digit',minute:'2-digit'}) : '—')}</small></div></div>`; }).join('')
       : '';
-    $('alertSec').hidden = !f.length; fitList();
-  }catch(e){ $('alertSec').hidden = true; }
+    alertCount = f.length; $('alertSec').hidden = !f.length || !state.alerts; fitList();
+  }catch(e){ alertCount = 0; $('alertSec').hidden = true; }
 }
 loadAlerts(); setInterval(loadAlerts, CFG.alertPollMs);
 
