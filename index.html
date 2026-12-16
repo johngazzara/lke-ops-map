@@ -1373,7 +1373,9 @@ async function loadBase(){
       outlineLines.push([...j.lakehurstOutline, j.lakehurstOutline[0]]);
     }
     if(CFG.southBox){
-      L.polygon(CFG.southBox.corners, {pane:'base', color:'#22d3ee', weight:2, dashArray:'8 5', fillColor:'#22d3ee', fillOpacity:.12, interactive:false}).addTo(groups.base);   // RALS blue, no label
+      const sbx = L.polygon(CFG.southBox.corners, {pane:'base', color:'#22d3ee', weight:2, dashArray:'8 5', fillColor:'#22d3ee', fillOpacity:.12, interactive:false}).addTo(groups.base);   // RALS blue
+      L.marker(CFG.southBox.corners.reduce((m, c) => [m[0] + c[0]/4, m[1] + c[1]/4], [0, 0]), {pane:'base', interactive:false, icon:L.divIcon({className:'lbl-detail', iconSize:null, iconAnchor:[0,0],   // label only when zoomed in
+        html:`<div style="transform:translate(-50%,-50%);font:700 13px Inter,sans-serif;color:#a5f3fc;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;white-space:nowrap">RALS Box Pattern</div>`})}).addTo(groups.base);
     }
     // RALS label: below the middle of the (trimmed) runway line; placed after the trim below.
     const ralsLabel = () => { if(!ralsLys.length) return; const ll = ralsLys[1].getLatLngs(); let tot = 0; const seg = [];
