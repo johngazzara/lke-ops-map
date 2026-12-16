@@ -34,7 +34,7 @@ function feedsFor(env) {
   const list = FEEDS.map(f => [f, {}]);
   if (env && env.FLYITALY_KEY) list.splice(1, 0, [FLYITALY, { 'X-Api-Key': env.FLYITALY_KEY }]);
   // OpenSky (OPENSKY/openskyToAc below) times out from Cloudflare (Dec 2026), so it is not in the chain.
-  list.push([AVIO, {}, null, avioOk]);
+  // avioadsb (AVIO below) answers Cloudflare with 429: its 100/day anonymous limit is per network, and Cloudflare shares addresses. Not in the chain.
   return list;
 }
 const ADSB_MEM = new Map();
