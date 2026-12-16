@@ -30,8 +30,23 @@ function avioOk() { const d = new Date().toISOString().slice(0, 10), now = Date.
   if (d !== AVIO_DAY) { AVIO_DAY = d; AVIO_N = 0; }
   if (AVIO_N >= 80 || now < AVIO_NEXT) return false;
   AVIO_N++; AVIO_NEXT = now + 10e3; return true; }
+// FreeFlightMap (key in the Worker secret FREEFLIGHTMAP_KEY, header X-API-Key; radius up to 250 nm with a key).
+// Its answer is converted to the ADS-B Exchange v2 shape ({ac:[...]}) the page reads.
+const FFM = (la, lo, r) => `https://api.freeflightmap.com/v1/positions?lat=${la}&lon=${lo}&radiusNm=${r}`;
+function ffmToAc(body) {
+  const j = JSON.parse(body), ac = [];
+  for (const a of j.aircraft || []) {
+    if (a.lat == null || a.lon == null) continue;
+    ac.push({ hex: a.hex, flight: a.callsign || undefined, r: a.registration || undefined, t: a.type || undefined,
+      category: a.category || undefined, squawk: a.squawk || undefined, lat: a.lat, lon: a.lon,
+      alt_baro: a.onGround ? 'ground' : a.altitude ?? undefined, track: a.track ?? undefined, gs: a.groundSpeed ?? undefined,
+      baro_rate: a.verticalRate ?? undefined, dbFlags: a.military ? 1 : 0, src: 'freeflightmap' });
+  }
+  return JSON.stringify({ ac, total: ac.length, src: 'freeflightmap' });
+}
 function feedsFor(env) {
   const list = FEEDS.map(f => [f, {}]);
+  if (env && env.FREEFLIGHTMAP_KEY) list.splice(1, 0, [FFM, { 'X-API-Key': env.FREEFLIGHTMAP_KEY }, ffmToAc]);   // backup #1
   if (env && env.FLYITALY_KEY) list.splice(1, 0, [FLYITALY, { 'X-Api-Key': env.FLYITALY_KEY }]);
   // OpenSky (OPENSKY/openskyToAc below) times out from Cloudflare (Dec 2026), so it is not in the chain.
   // avioadsb (AVIO below) answers Cloudflare with 429: its 100/day anonymous limit is per network, and Cloudflare shares addresses. Not in the chain.
