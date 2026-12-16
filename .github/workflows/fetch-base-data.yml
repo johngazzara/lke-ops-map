@@ -14,7 +14,9 @@ jobs:
         run: |
           python3 tools/osm_fetch.py -74.48 39.97 -74.27 40.09 tiles
           python3 tools/osm_extract.py tiles/*.osm > lakehurst.json
+          python3 tools/osm_buildings.py tiles/*.osm > buildings.json
           ls -la lakehurst.json
       - name: Print data (gzip + base64) for retrieval from the log
         run: |
           echo "BEGIN-LAKEHURST-DATA"; gzip -9c lakehurst.json | base64 -w 0; echo; echo "END-LAKEHURST-DATA"
+          echo "BEGIN-BUILDINGS-DATA"; gzip -9c buildings.json | base64 -w 0; echo; echo "END-BUILDINGS-DATA"
