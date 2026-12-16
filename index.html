@@ -398,9 +398,10 @@ const CFG = {
   sites: [],
   // Labelled buildings and test sites. 672 is our building (the map centre). The others are snapped to
   // OpenStreetMap building outlines where one matches the pinned imagery.
-  // OpenStreetMap names to label, and the text shown. Building 562 isn't mapped yet: add it to places below.
+  // OpenStreetMap names to label, and the text shown. Unnamed OSM buildings matched to the base map are in
+  // data/lakehurst.json "bldNums" ({n, osm id, p outline}).
   osmLabels: {'Hangar Number 1':'Hangar 1', 'Hangar Number 2':'Hangar 2', 'Hangar Number 3':'Hangar 3', 'Hangar Number 4':'Hangar 4',
-              'Hangar 5':'Hangar 5', 'Hangar 6':'Hangar 6', '333 Eatery':'333 Eatery', 'Building 596':'596', 'Building 678':'678',
+              'Hangar 5':'Hangar 5', 'Hangar 6':'Hangar 6', '333 Eatery':'333 Eatery', 'Building 596':'596', 'Building 678':'678', 'Building 120':'120',
               'Hindenburg Disaster Memorial':'blimp'},   // 'blimp' = drawn as an airship glyph
   osmLabelPos: {'Hangar Number 4':'above'},
   // OpenStreetMap rail ways -> track names (Track 1 is the short northern one; numbered north to south).
@@ -1236,6 +1237,11 @@ async function loadBase(){
       const a = roadPts[i-1], b = roadPts[i], f = (lat - a[0]) / ((b[0] - a[0]) || 1);
       return a[1] + f * (b[1] - a[1]);
     };
+    // Building numbers matched from the base map to OSM outlines (data/lakehurst.json "bldNums"), drawn like 596/678
+    (j.bldNums || []).forEach(bn => {
+      L.polygon(bn.p, {pane:'base', color:'#f8fafc', weight:1.5, fillColor:'#f8fafc', fillOpacity:.25, interactive:false}).addTo(groups.base);
+      const m = baseLbl(L.latLngBounds(bn.p).getCenter(), bn.n, '#f8fafc', true); m.options.icon.options.className += ' lbl-bld'; m.addTo(groups.base);
+    });
     const crossLats = [], trackLines = [];
     (j.elements || []).forEach(el => {
       const t = el.tags || {};
