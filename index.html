@@ -75,6 +75,7 @@ button{font:inherit;color:inherit;cursor:pointer}
   font:600 15px Inter,sans-serif;color:var(--ink);animation:tk linear infinite}
 .tk-track span{padding:0 18px}.tk-track i{color:#60a5fa;font-style:normal}
 .tk-track .tk-own{color:#fb923c;font-weight:700}
+.tk-track .tk-tag{font:700 11px var(--mono);color:#0a0e16;background:#22d3ee;border-radius:3px;padding:1px 5px;margin-right:8px;vertical-align:2px}
 .tk-track .tk-own.urgent{color:#f87171}
 @keyframes tk{from{transform:translate3d(0,0,0)}to{transform:translate3d(-50%,0,0)}}
 .has-ticker #layers{bottom:46px}.has-ticker .leaflet-bottom{bottom:34px}
@@ -144,7 +145,7 @@ button{font:inherit;color:inherit;cursor:pointer}
     </div>
   </div>
   <div id="ltgBanner" class="hud"></div>
-  <div id="ticker" hidden><span class="tk-src">USNI News</span><div class="tk-view"><div class="tk-track" id="tkTrack"></div></div></div>
+  <div id="ticker" hidden><span class="tk-src">News</span><div class="tk-view"><div class="tk-track" id="tkTrack"></div></div></div>
   <div id="dpad" class="hud" role="group" aria-label="Move the map">
     <button data-p="0,-1" aria-label="Pan up" style="grid-area:u">▲</button>
     <button data-p="-1,0" aria-label="Pan left" style="grid-area:l">◀</button>
@@ -1357,7 +1358,7 @@ async function loadBase(){
 }
 loadBase(); setInterval(loadBase, 24*3600e3);
 
-/* ======================== NEWS TICKER (USNI News via the Worker) ========================
+/* ======================== NEWS TICKER (NAWCAD Lakehurst / NAWCAD / USNI News via the Worker) ========================
    One CSS animation moves the strip (cheap on TVs). The list is written twice so the loop is seamless. */
 // Your own messages come from messages.txt in the repo (one per line; '#' = comment; '!' = urgent, shown in red).
 // They are mixed in after every CFG.msgEvery headlines, and each one expires CFG.msgHours after the commit that added it.
@@ -1402,13 +1403,13 @@ async function loadMessages(){
 async function loadNews(){
   try{
     const [j, msgs] = await Promise.all([getJSON(`${CFG.worker}/news`, {}, 20000).catch(() => ({items: []})), loadMessages()]);
-    const items = (j.items || []).slice(0, 15).filter(x => x && x.title).map(x => ({text: x.title}));
+    const items = (j.items || []).filter(x => x && x.title).slice(0, 22).map(x => ({text: x.title, tag: x.src || ''}));   // Lakehurst/NAWCAD first, then USNI
     const mixed = [];
     if(!items.length) mixed.push(...msgs.map(m => Object.assign({own: true}, m)));
     items.forEach((x, i) => { mixed.push(x);
       if(msgs.length && (i + 1) % CFG.msgEvery === 0){ const m = msgs[Math.floor(i / CFG.msgEvery) % msgs.length]; mixed.push(Object.assign({own: true}, m)); } });
     if(!mixed.length) throw new Error('no items');
-    const html = mixed.map(x => x.own ? `<span class="tk-own${x.urgent ? ' urgent' : ''}">${esc(x.text)}</span><i>•</i>` : `<span>${esc(x.text)}</span><i>•</i>`).join('');
+    const html = mixed.map(x => x.own ? `<span class="tk-own${x.urgent ? ' urgent' : ''}">${esc(x.text)}</span><i>•</i>` : `<span>${x.tag ? `<b class="tk-tag">${esc(x.tag)}</b>` : ''}${esc(x.text)}</span><i>•</i>`).join('');
     const tr = $('tkTrack'); tr.innerHTML = html + html;
     $('ticker').hidden = false; document.body.classList.add('has-ticker');
     const pxPerSec = LITE ? 55 : 70;                                   // reading speed
