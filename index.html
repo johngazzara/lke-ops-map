@@ -110,7 +110,11 @@ button{font:inherit;color:inherit;cursor:pointer}
 
 /* aircraft + station markers */
 @keyframes devil{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
-.devil{animation:devil 1.6s ease-in-out infinite}.lite .devil{animation:none}
+.devil{animation:devil 1.6s ease-in-out infinite}
+/* lightning strike icons: bigger the further out the map is zoomed (size follows #map[data-z]) */
+.ltgS{display:block;width:30px;height:30px;transform:translate(-50%,-50%);overflow:visible}
+#map[data-z="11"] .ltgS,#map[data-z="12"] .ltgS{width:26px;height:26px}
+#map[data-z="13"] .ltgS,#map[data-z="14"] .ltgS,#map[data-z="15"] .ltgS,#map[data-z="16"] .ltgS,#map[data-z="17"] .ltgS,#map[data-z="18"] .ltgS{width:22px;height:22px}.lite .devil{animation:none}
 .ac svg{filter:drop-shadow(0 1px 2px rgba(0,0,0,.8));overflow:visible}
 /* TV lite: no blur, shadows or full-screen filters (they exhaust TV graphics memory); no radar loop */
 .lite .hud{backdrop-filter:none;box-shadow:none}.lite .ac svg{filter:none}.lite .rdr-blur,.lite .base-dark,.lite .osm-dark{filter:none}
@@ -1071,8 +1075,8 @@ function connectLtg(){
   ws.onerror = () => { try{ ws.close(); }catch(e){} };
 }
 function addStrike(lat, lon, mi, t){
-  const mk = L.marker([lat,lon], {interactive:false, icon:L.divIcon({className:'', iconSize:[18,18], iconAnchor:[9,9],
-    html:'<svg width="18" height="18" viewBox="0 0 18 18"><path d="M10 1 3 10h5l-1 7 7-9H9l1-7Z" fill="#facc15" stroke="#000" stroke-width=".8"/></svg>'})}).addTo(groups.lightning);
+  const mk = L.marker([lat,lon], {interactive:false, icon:L.divIcon({className:'', iconSize:[0,0], iconAnchor:[0,0],
+    html:'<svg class="ltgS" viewBox="0 0 18 18"><path d="M10 1 3 10h5l-1 7 7-9H9l1-7Z" fill="#facc15" stroke="#000" stroke-width=".8"/></svg>'})}).addTo(groups.lightning);
   strikes.push({lat, lon, mi, t, mk}); sopStrike(lat, lon, t);
   const on = distNm(origin[0], origin[1], lat, lon);
   if(t > loadedAt && on > CFG.homeRadiusNm && on <= CFG.autoZoom.outRadiusNm)   // only strikes after the page loaded, not the backlog
