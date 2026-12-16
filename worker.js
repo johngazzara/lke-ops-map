@@ -1,6 +1,6 @@
 // Cloudflare Worker for the LKE Ops Map.
 //   /tiles/{z}/{x}/{y}.png?s=voyager|voyager_nolabels|dark_all -> CARTO basemap; the CARTO key is a Worker secret, never in the page
-//   /news                   -> latest USNI News headlines (from its RSS feed), cached 15 min
+//   /news                   -> recent NAWCAD Lakehurst / NAWCAD stories + USNI News headlines (RSS), cached 15 min; ?status=1 checks the feeds
 //   /submit (POST)          -> add a ticker headline from submit.html (needs the SUBMIT_CODE secret); kept 24 h in KV
 //   /headlines              -> current submitted headlines
 //   /photo (POST)           -> add a photo from submit.html (passcode in X-Code); kept 24 h in KV
@@ -171,20 +171,35 @@ function decodeXml(t) {
     .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n)).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCharCode(parseInt(n, 16)))
     .replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').trim();
 }
+// Feeds for the ticker. Local items (Lakehurst, NAWCAD) only while recent, so old stories don't repeat for months.
+const NEWS_FEEDS = [
+  { tag: 'LAKEHURST', url: 'https://www.navair.navy.mil/taxonomy/term/376/feed', maxDays: 60 },   // NAVAIR site, NAWCAD Lakehurst stories
+  { tag: 'NAWCAD',    url: 'https://www.dvidshub.net/rss/unit/3195',             maxDays: 21 },   // DVIDS, all of NAWCAD
+  { tag: '',          url: NEWS_FEED,                                             maxDays: 0 }     // USNI News (always)
+];
+async function readFeed(f) {
+  const res = await fetch(f.url, { headers: { 'User-Agent': 'LKE-Ops-Map/1.0 (github.com/johngazzara/lke-ops-map)', 'Accept': 'application/rss+xml, application/xml, text/xml' },
+                                   cf: { cacheTtl: 900, cacheEverything: true }, signal: AbortSignal.timeout(8000) });
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  const xml = await res.text(), now = Date.now();
+  return [...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/g)].slice(0, 20).map(m => ({
+    title: decodeXml((m[1].match(/<title>([\s\S]*?)<\/title>/) || [])[1] || ''),
+    date: decodeXml((m[1].match(/<pubDate>([\s\S]*?)<\/pubDate>/) || [])[1] || ''),
+    src: f.tag
+  })).filter(x => x.title && (!f.maxDays || (Date.parse(x.date) && now - Date.parse(x.date) < f.maxDays * 864e5)));
+}
 async function news(request) {
   const origin = request.headers.get('Origin') || 'null';
   const cors = { 'Access-Control-Allow-Origin': ALLOWED_ORIGINS.includes(origin) ? origin : SITE, 'Vary': 'Origin',
                  'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=900' };
   if (!ALLOWED_ORIGINS.includes(origin)) return new Response('Forbidden', { status: 403, headers: cors });
-  const res = await fetch(NEWS_FEED, { headers: { 'User-Agent': 'LKE-Ops-Map/1.0 (github.com/johngazzara/lke-ops-map)', 'Accept': 'application/rss+xml, text/xml' },
-                                       cf: { cacheTtl: 900, cacheEverything: true } });
-  if (!res.ok) return new Response(JSON.stringify({ items: [], error: 'feed ' + res.status }), { status: 502, headers: cors });
-  const xml = await res.text();
-  const items = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].slice(0, 20).map(m => ({
-    title: decodeXml((m[1].match(/<title>([\s\S]*?)<\/title>/) || [])[1] || ''),
-    date: decodeXml((m[1].match(/<pubDate>([\s\S]*?)<\/pubDate>/) || [])[1] || '')
-  })).filter(x => x.title);
-  return new Response(JSON.stringify({ source: 'USNI News', items }), { headers: cors });
+  const results = await Promise.allSettled(NEWS_FEEDS.map(readFeed));
+  if (new URL(request.url).searchParams.get('status') === '1')    // which feeds answer from Cloudflare
+    return new Response(JSON.stringify(results.map((r, i) => ({ feed: NEWS_FEEDS[i].url, ok: r.status === 'fulfilled',
+      items: r.status === 'fulfilled' ? r.value.length : 0, error: r.status === 'rejected' ? String(r.reason) : undefined }))), { headers: cors });
+  const items = results.flatMap(r => r.status === 'fulfilled' ? r.value : []);   // local first (feed order), then USNI
+  if (!items.length) return new Response(JSON.stringify({ items: [], error: 'feeds unavailable' }), { status: 502, headers: cors });
+  return new Response(JSON.stringify({ source: 'News', items }), { headers: cors });
 }
 
 // ---------- submitted headlines (submit.html -> KV, 24 h) ----------
