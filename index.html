@@ -299,7 +299,7 @@ details.rawd{margin-top:4px}
 .phc img{display:block;flex:0 1 auto;min-height:0;max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;border-radius:6px}
 .phc figcaption{font-weight:600;font-size:14px;text-align:center}.phc figcaption:empty{display:none}
 /* One even 5 px gap between every box in the side panel (same as #side's gap) */
-#side .sec{display:flex;flex-direction:column;gap:5px}
+#side .sec{display:flex;flex-direction:column;gap:5px}#side .sec[hidden],#side [hidden]{display:none!important}
 #side .sec > :not(h2){margin-top:0!important;margin-bottom:0!important}
 #side .sec > h2{margin:0}
 .fc{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;padding:7px 6px;text-align:center}
