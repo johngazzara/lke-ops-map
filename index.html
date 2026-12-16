@@ -1598,10 +1598,15 @@ function wxGlyph(code, night){
   else g = cloud(-3, '#94a3b8') + drops;                                   // drizzle / rain / showers
   return `<svg viewBox="0 0 24 24">${g}</svg>`;
 }
+function sunGlyph(up){   // half sun on the horizon, arrow up (sunrise) or down (sunset)
+  const arrow = up ? 'M12 2v5M9.5 4.5 12 2l2.5 2.5' : 'M12 2v5M9.5 4.5 12 7l2.5-2.5';
+  return `<svg viewBox="0 0 24 24"><path d="M6 17a6 6 0 0 1 12 0Z" fill="#fb923c"/><g stroke="#fb923c" stroke-width="2" stroke-linecap="round" fill="none">
+    <path d="M2 17h3M19 17h3M4.6 11.6l1.6 1.2M19.4 11.6l-1.6 1.2"/><path d="${arrow}"/></g><path d="M3 20.5h18" stroke="#94a3b8" stroke-width="2" stroke-linecap="round"/></svg>`;
+}
 async function loadForecast(){
   try{
     const [la, lo] = CFG.center;
-    const j = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&hourly=weather_code,temperature_2m,precipitation_probability,is_day&forecast_hours=9&temperature_unit=fahrenheit&timezone=America%2FNew_York&forecast_days=7`);
+    const j = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&hourly=weather_code,temperature_2m,precipitation_probability,is_day&forecast_hours=9&temperature_unit=fahrenheit&timezone=America%2FNew_York&forecast_days=7`);
     const d = j.daily; if(!d || !d.time) throw new Error('no data');
     // Hourly strip: the next 8 hours (skip the hour already under way)
     const h = j.hourly;
@@ -1609,7 +1614,11 @@ async function loadForecast(){
       $('fh').innerHTML = h.time.slice(1, 9).map((t, i) => {
         const hr = new Date(t).getHours(), lbl = hr === 0 ? '12am' : hr === 12 ? '12pm' : hr < 12 ? hr + 'am' : (hr - 12) + 'pm';
         const pp = h.precipitation_probability[i + 1] ?? 0;
-        return `<div><span class="d">${lbl}</span>${wxGlyph(h.weather_code[i + 1], h.is_day && h.is_day[i + 1] === 0)}<span class="hi">${Math.round(h.temperature_2m[i + 1])}°</span><span class="pp${pp < 20 ? ' z' : ''}">${pp}%</span></div>`;
+        // The hour holding sunset (or sunrise) shows that instead of the weather glyph, with the exact time on hover
+        const t0 = new Date(t).getTime(), inHr = x => { const m = new Date(x).getTime(); return m >= t0 && m < t0 + 3600e3; };
+        const ss = (d.sunset || []).find(inHr), sr = (d.sunrise || []).find(inHr);
+        const glyph = ss ? sunGlyph(false) : sr ? sunGlyph(true) : wxGlyph(h.weather_code[i + 1], h.is_day && h.is_day[i + 1] === 0);
+        return `<div${ss || sr ? ` title="${ss ? 'Sunset' : 'Sunrise'} ${new Date(ss || sr).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'})}"` : ''}><span class="d">${lbl}</span>${glyph}<span class="hi">${Math.round(h.temperature_2m[i + 1])}°</span><span class="pp${pp < 20 ? ' z' : ''}">${pp}%</span></div>`;
       }).join('');
     }
     $('fc').innerHTML = d.time.map((day, i) => {
