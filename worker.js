@@ -20,8 +20,8 @@ const ALLOWED_ORIGINS = [SITE, 'null'];                   // 'null' = index.html
 
 // Dec 2026: adsb.fi answers Cloudflare with 403 and airplanes.live wants an API key, so adsb.lol goes first.
 // Check /adsb/status to see which feeds answer.
-// Keyed backup: flyitalyadsb (free key by email). Used second when the Worker secret FLYITALY_KEY is set.
-const FLYITALY = (la, lo, r) => `https://api.flyitalyadsb.com/v2/lat/${la}/lon/${lo}/dist/${r}`;
+// Keyed backup: flyitalyadsb (free key by email, header X-Api-Key). Used after FreeFlightMap when the Worker secret FLYITALY_KEY is set.
+const FLYITALY = (la, lo, r) => `https://api.flyitalyadsb.com/v2/lat/${la}/lon/${lo}/dist/${Math.ceil(r * 1.852)}`;   // its /v2 radius is in km
 // Emergency-only fallback: avioadsb.org, keyless (1 request / 10 s, 100 a day per network). Only tried after the
 // main feeds fail, and this instance stops using it after 80 calls in a UTC day.
 const AVIO = (la, lo, r) => `https://avioadsb.org/v1/point/${la}/${lo}/${Math.min(+r, 100)}`;
@@ -47,7 +47,8 @@ function ffmToAc(body) {
 function feedsFor(env) {
   const list = FEEDS.map(f => [f, {}]);
   if (env && env.FREEFLIGHTMAP_KEY) list.splice(1, 0, [FFM, { 'X-API-Key': env.FREEFLIGHTMAP_KEY }, ffmToAc]);   // backup #1
-  if (env && env.FLYITALY_KEY) list.splice(1, 0, [FLYITALY, { 'X-Api-Key': env.FLYITALY_KEY }]);
+  if (env && env.FLYITALY_KEY) list.splice(env.FREEFLIGHTMAP_KEY ? 2 : 1, 0, [FLYITALY, { 'X-Api-Key': env.FLYITALY_KEY }]);   // backup #2
+
   // OpenSky (OPENSKY/openskyToAc below) times out from Cloudflare (Dec 2026), so it is not in the chain.
   // avioadsb (AVIO below) answers Cloudflare with 429: its 100/day anonymous limit is per network, and Cloudflare shares addresses. Not in the chain.
   return list;
