@@ -48,8 +48,8 @@ TFR/airspace overlay, NOTAMs (`CFG.notamUrl`). Building 562 needs coordinates fr
 
 ## Active testing (`/testing`)
 submit.html "Testing" tab: passcode + toggles for JCTS1, JCTS3, JCTS4, JCTS5, RALS, Steam Cats, EMALS → Worker KV key `testing`
-({sites, day}); it only counts on the New York day it was set. TVs poll every 60 s: active sites' lines and labels turn red (`CFG.testColor`,
-shown at every zoom) and the crawl gets one red item "There is active testing today at …".
+({sites, day}); it only counts on the New York day it was set. TVs poll every 60 s: active sites' lines turn thick red on a white casing and their labels red (`CFG.testColor`,
+shown at every zoom), and a red "ACTIVE TESTING TODAY" banner with the sites sits at the top of the right panel (`#testBanner`). Not in the crawl.
 Steam Cats (green, 2 lines) / EMALS (orange) track lines are `CFG.catLines`, traced by the user; zoom 15+ unless active.
 RALS line is cut at `CFG.ralsCutLon` so it stops west of them.
 

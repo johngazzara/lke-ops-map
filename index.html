@@ -33,7 +33,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1
 .rdr-blur{filter:blur(3px)}
 .z-lo .lbl-detail{display:none}
 .ovl,.ovl-case{transition:stroke-opacity .3s}
-.ovl{stroke-opacity:.8}.ovl-case{stroke-opacity:.45}
+.ovl{stroke-opacity:.8}.ovl.ovl-act,#map .ovl.ovl-act{stroke-opacity:1!important}.ovl-case{stroke-opacity:.45}
 #map[data-z="13"] .ovl{stroke-opacity:.65}#map[data-z="13"] .ovl-case{stroke-opacity:.35}
 #map[data-z="12"] .ovl{stroke-opacity:.5}#map[data-z="12"] .ovl-case{stroke-opacity:.25}
 #map[data-z="11"] .ovl{stroke-opacity:.38}#map[data-z="11"] .ovl-case{stroke-opacity:.15}
@@ -128,6 +128,9 @@ button{font:inherit;color:inherit;cursor:pointer}
 .leaflet-control-attribution a{color:#94a3b8!important}
 
 /* ---------- side board ---------- */
+#testBanner{background:#b91c1c;border:2px solid #fecaca;border-radius:10px;padding:10px 12px;text-align:center;color:#fff;flex:none}
+#testBanner .tb-h{font:800 13px Inter,sans-serif;letter-spacing:.14em;opacity:.92}
+#testSites{font:800 26px/1.15 Inter,sans-serif;margin-top:4px}#testSites span{white-space:nowrap}
 #side{background:var(--side);border-left:1px solid var(--line);overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:14px}
 .sec h2{margin:0 0 8px;font-size:12px;font-weight:600;color:var(--dim);display:flex;justify-content:space-between}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
@@ -222,6 +225,7 @@ details.rawd summary::-webkit-details-marker{display:none}
 .tafKey i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;vertical-align:-1px}
 </style>
 <aside id="side">
+  <div id="testBanner" hidden><div class="tb-h">ACTIVE TESTING TODAY</div><div id="testSites"></div></div>
   <section class="sec">
     <div class="card" id="stnCard"><div class="raw">Loading METARs…</div></div>
     <div class="card" style="margin-top:8px">
@@ -1203,9 +1207,19 @@ function addSiteLine(site, layer, color){ (siteLines[site] = siteLines[site] || 
 const siteLabels = {};  // site -> [marker]: shown at every zoom (and red) while the site is testing
 function addSiteLabel(site, m){ (siteLabels[site] = siteLabels[site] || []).push(m); }
 function paintSites(){
-  Object.entries(siteLines).forEach(([site, list]) => list.forEach(({layer, color}) => {
-    const on = activeSites.includes(site); layer.setStyle({color: on ? CFG.testColor : color});
+  Object.entries(siteLines).forEach(([site, list]) => list.forEach(rec => {
+    const {layer, color} = rec, on = activeSites.includes(site);
+    if(rec.w == null) rec.w = layer.options.weight || 3;
+    // Active: thick red line over a wide white casing, so it reads from across the room
+    if(on && !rec.halo && layer.getLatLngs){
+      rec.halo = L.polyline(layer.getLatLngs(), {pane:'base', className:'ovl-halo', color:'#ffffff', weight: Math.max(rec.w, 8) + 8,
+        opacity:0.95, lineCap:'round', interactive:false}).addTo(groups.base);
+      rec.halo.bringToBack(); layer.bringToFront(); }
+    if(!on && rec.halo){ groups.base.removeLayer(rec.halo); rec.halo = null; }
+    layer.setStyle({color: on ? CFG.testColor : color, weight: on ? Math.max(rec.w, 8) : rec.w, opacity: on ? 1 : layer.options.opacity});
     if(layer._path) layer._path.classList.toggle('ovl-act', on); }));
+  const tb = document.getElementById('testBanner');
+  if(tb){ tb.hidden = !activeSites.length; document.getElementById('testSites').innerHTML = activeSites.map(x => `<span>${esc(x)}</span>`).join(' · '); }
   Object.entries(siteLabels).forEach(([site, list]) => list.forEach(m => { const el = m.getElement && m.getElement();
     if(el) el.classList.toggle('lbl-act', activeSites.includes(site)); }));
 }
@@ -1452,8 +1466,6 @@ async function loadMessages(){
     const own = lines.filter(l => now - (added[l] || (added.__ok ? 0 : seen[l])) < life)
       .map(l => l.startsWith('!') ? {text: l.slice(1).trim(), urgent: true} : {text: l});
     // active testing sites (submit.html "Testing" tab): one orange crawl item
-    const own2 = activeSites.length ? [{text: `There is active testing today at ${activeSites.join(', ')}`, urgent: true}] : [];   // red in the crawl
-    own.unshift(...own2);
     // headlines sent from submit.html (kept 24 h by the Worker)
     let sub = [];
     try{ sub = ((await getJSON(`${CFG.worker}/headlines`, {}, 15000)).items || []).map(x => ({text: x.text})); }catch(e){}
