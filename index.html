@@ -1161,7 +1161,7 @@ async function cachedJSON(key, url, opt, older){
 }
 // pos: 'in' = centred on the point, 'above' = centred just above it
 const posLbl = (ll, html, cls, pos) => L.marker(ll, {pane:'base', interactive:false, icon:L.divIcon({className:cls, iconSize:null,
-  html:`<span style="position:absolute;left:0;top:0;transform:${pos === 'left' ? 'translate(calc(-100% - 8px),-50%)' : 'translate(-50%,' + (pos === 'above' ? 'calc(-100% - 4px)' : '-50%') + ')'};font:700 12px Inter,sans-serif;color:#f8fafc;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;white-space:nowrap">${html}</span>`})});
+  html:`<span style="position:absolute;left:0;top:0;transform:${pos === 'left' ? 'translate(calc(-100% - 8px),-50%)' : 'translate(-50%,' + (pos === 'above' ? 'calc(-100% - 4px)' : pos === 'below' ? '9px' : '-50%') + ')'};font:700 12px Inter,sans-serif;color:#f8fafc;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;white-space:nowrap">${html}</span>`})});
 const majorLbl = (ll, full, short) => posLbl(ll, short ? `<span class="t-full">${full}</span><span class="t-short">${short}</span>` : full, 'lbl-major', 'in');
 const baseLbl = (ll, txt, col, detail, tint) => L.marker(ll, {pane:'base', interactive:false, icon:L.divIcon({className: (detail ? 'lbl-detail ' : '') + (tint ? 'lbl-tint' : ''),
   html:`<span style="font:700 12px Inter,sans-serif;color:${tint || '#f8fafc'};text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;white-space:nowrap">${esc(txt)}</span>`, iconSize:null, iconAnchor:[0,0]})});
@@ -1194,7 +1194,6 @@ async function loadBase(){
       const a = L.polyline(r.ll, {pane:'base', className:'ovl-case', color:'#0a0e16', weight:isR ? 12 : 9, interactive:false}).addTo(groups.base);
       const b = L.polyline(r.ll, {pane:'base', className:'ovl', color:col, weight:isR ? 6 : 4, interactive:false}).addTo(groups.base);
       if(isR) ralsLys.push(a, b);
-      if(isR) majorLbl(r.ll[0], 'RALS').addTo(groups.base);
     });
     // Control towers: the one at RALS, and KNEL's by the main runways.
     const towerIcon = (txt, col) => L.divIcon({className:'lbl-detail', iconSize:null, iconAnchor:[7,7],
@@ -1312,6 +1311,12 @@ async function loadBase(){
     if(CFG.southBox){
       L.polygon(CFG.southBox.corners, {pane:'base', color:'#22d3ee', weight:2, dashArray:'8 5', fillColor:'#22d3ee', fillOpacity:.12, interactive:false}).addTo(groups.base);   // RALS blue, no label
     }
+    // RALS label: below the middle of the (trimmed) runway line; placed after the trim below.
+    const ralsLabel = () => { if(!ralsLys.length) return; const ll = ralsLys[1].getLatLngs(); let tot = 0; const seg = [];
+      for(let i = 1; i < ll.length; i++){ const d = ll[i-1].distanceTo(ll[i]); seg.push(d); tot += d; }
+      let half = tot / 2, i = 0; while(i < seg.length - 1 && half > seg[i]){ half -= seg[i]; i++; }
+      const t = seg[i] ? half / seg[i] : 0, a = ll[i], b = ll[i+1] || a;
+      posLbl([a.lat + t*(b.lat - a.lat), a.lng + t*(b.lng - a.lng)], 'RALS', 'lbl-major', 'below').addTo(groups.base); };
     // Trim RALS where it first crosses the Lakehurst outline, stopping ~60 m inside so the thick line stays within it.
     if(ralsLys.length && outlineLines.length){
       const ll = ralsLys[1].getLatLngs().map(p => [p.lat, p.lng]);
@@ -1331,6 +1336,7 @@ async function loadBase(){
         }
       }
     }
+    ralsLabel();
   }catch(e){ console.warn('OSM base data unavailable', e); }
   CFG.places.forEach(pl => L.marker(pl.pos, {pane:'base', interactive:false, icon:L.divIcon({className:'lbl-detail', iconSize:null, iconAnchor:[5,5],
     html:`<div style="display:flex;align-items:center;gap:5px;font:700 12px Inter,sans-serif;color:#f8fafc;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;white-space:nowrap">
