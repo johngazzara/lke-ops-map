@@ -1374,7 +1374,7 @@ async function loadBase(){
       for(let i = 1; i < ll.length; i++){ const d = ll[i-1].distanceTo(ll[i]); seg.push(d); tot += d; }
       let half = tot / 2, i = 0; while(i < seg.length - 1 && half > seg[i]){ half -= seg[i]; i++; }
       const t = seg[i] ? half / seg[i] : 0, a = ll[i], b = ll[i+1] || a;
-      posLbl([a.lat + t*(b.lat - a.lat), a.lng + t*(b.lng - a.lng)], 'RALS', 'lbl-major', 'below').addTo(groups.base); };
+      addSiteLabel('RALS', posLbl([a.lat + t*(b.lat - a.lat), a.lng + t*(b.lng - a.lng)], 'RALS', 'lbl-major', 'below').addTo(groups.base)); paintSites(); };
     // Trim RALS where it first crosses the Lakehurst outline, stopping ~60 m inside so the thick line stays within it.
     if(ralsLys.length && outlineLines.length){
       const ll = ralsLys[1].getLatLngs().map(p => [p.lat, p.lng]);

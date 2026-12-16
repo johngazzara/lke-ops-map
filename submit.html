@@ -28,6 +28,10 @@ button:disabled{opacity:.6;cursor:default}
 .preview span{color:#fb923c;font-weight:700;overflow:hidden;text-overflow:ellipsis}
 .preview span.test{color:#f87171;white-space:normal}.preview span.off{color:#94a3b8;font-weight:400}
 [hidden]{display:none!important}
+#tbPv{background:#b91c1c;border:2px solid #fecaca;border-radius:10px;padding:10px 12px;text-align:center;color:#fff}
+#tbPv .tb-h{font-weight:800;font-size:13px;letter-spacing:.14em;opacity:.92}
+#tbSites{font-weight:800;font-size:24px;line-height:1.15;margin-top:4px}#tbSites span{white-space:nowrap}
+#tbPv.off{background:#0d121c;border-color:#1f2937;color:#94a3b8}#tbPv.off #tbSites{font-size:15px;font-weight:400}
 #status{min-height:24px;font-weight:600}
 #status.ok{color:#4ade80}#status.err{color:#f87171}
 .note{color:var(--dim);font-size:13px;margin-top:14px}
@@ -62,12 +66,13 @@ input[type=text]{width:100%;font:16px Inter,sans-serif;color:var(--ink);backgrou
     <div id="testBox" hidden>
       <label>Active testing today <small id="tUpd"></small></label>
       <div id="sites" class="sites"></div>
-      <p class="hint">Turn on every site testing today. Active sites show in red on the TV map and in the news crawl. Everything resets at midnight.</p>
+      <p class="hint">Turn on every site testing today. Active sites show in red on the TV map and in a banner at the top of its side panel. Everything resets at midnight.</p>
     </div>
     <div id="textBox">
       <label for="text">Headline <small id="count">0 / 140</small></label>
       <textarea id="text" maxlength="140" required placeholder="e.g. Range closed 1400–1600 today"></textarea>
     </div>
+    <div id="tbPv" aria-hidden="true" hidden><div class="tb-h">ACTIVE TESTING TODAY</div><div id="tbSites"></div></div>
     <div class="preview" id="pvBox" aria-hidden="true"><b>NAVY NEWS</b><span id="pv">Your headline appears like this</span></div>
     </div>
     <div>
@@ -88,9 +93,10 @@ input[type=text]{width:100%;font:16px Inter,sans-serif;color:var(--ink);backgrou
   const saved = store.get('lkeops.submitCode');
   if(saved){ $('code').value = saved; $('remember').checked = true; }
   const upd = () => { const t = $('text').value; $('count').textContent = t.length + ' / 140';
+    $('tbPv').hidden = mode !== 'test';
     if(mode === 'test'){ const on = [...document.querySelectorAll('#sites input:checked')].map(i => i.value);
-      $('pv').className = on.length ? 'test' : 'off';
-      $('pv').textContent = on.length ? `There is active testing today at ${on.join(', ')}` : 'No testing message in the crawl'; }
+      $('tbPv').className = on.length ? '' : 'off';
+      $('tbSites').innerHTML = on.length ? on.map(n => `<span>${n}</span>`).join(' · ') : 'No banner on the TV'; }
     else { $('pv').className = ''; $('pv').textContent = t.trim() || 'Your headline appears like this'; } };
   let mode = 'text', photo = null;
   $('text').addEventListener('input', upd); upd();
@@ -104,7 +110,7 @@ input[type=text]{width:100%;font:16px Inter,sans-serif;color:var(--ink);backgrou
     }catch(e){ $('tUpd').textContent = 'could not load current state'; }
   }
   const setMode = m => { mode = m; document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === m));
-    $('textBox').hidden = m !== 'text'; $('photoBox').hidden = m !== 'photo'; $('testBox').hidden = m !== 'test'; $('pvBox').hidden = m === 'photo'; upd();
+    $('textBox').hidden = m !== 'text'; $('photoBox').hidden = m !== 'photo'; $('testBox').hidden = m !== 'test'; $('pvBox').hidden = m !== 'text'; upd();
     $('text').required = m === 'text';
     $('go').textContent = m === 'text' ? 'Submit headline' : m === 'photo' ? 'Submit photo' : 'Update testing'; $('status').textContent = '';
     if(m === 'test') loadTesting(); };
