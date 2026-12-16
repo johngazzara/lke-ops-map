@@ -241,7 +241,9 @@ details.rawd summary::-webkit-details-marker{display:none}
 .row b{font:600 13px var(--mono)} .row small{color:var(--dim);display:block;font-size:11px}
 .row .n{font:13px var(--mono);text-align:right;white-space:nowrap}
 .mil{color:var(--mil)}.emer{color:#f87171}
-.alert{display:flex;align-items:center;gap:10px;padding:8px 10px;background:var(--card);border:1px solid var(--line);border-radius:8px;margin-bottom:6px}
+#alerts{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:0 10px}   /* all NWS alerts in one box */
+.alert{display:flex;align-items:center;gap:10px;padding:8px 0}
+.alert + .alert{border-top:1px solid var(--line)}
 .big .nr{font:600 10px var(--mono);color:var(--dim);border:1px solid var(--line);border-radius:4px;padding:1px 5px;text-transform:uppercase;letter-spacing:.5px}
 .alert .ico{width:26px;height:26px;flex:none;stroke:var(--warn);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .alert b{display:block}.alert small{color:var(--dim)}
@@ -283,7 +285,7 @@ details.rawd{margin-top:4px}
 #acList{flex:1;min-height:0;overflow:hidden;position:relative}
 .row{padding:5px 2px;gap:8px}
 .row small{display:inline;margin-left:6px}
-.alert{padding:6px 9px;margin-bottom:4px}
+.alert{padding:6px 0}
 #photoSec{flex:1;min-height:0;display:flex;flex-direction:column}#photoSec[hidden]{display:none}
 /* the photo keeps its own shape: no black bars; the card shrinks to fit it */
 .phc{flex:0 1 auto;min-height:0;margin:0;padding:6px;display:flex;flex-direction:column;align-items:center;gap:6px;overflow:hidden}
