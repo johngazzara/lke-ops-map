@@ -39,6 +39,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1
 #map[data-z="11"] .ovl{stroke-opacity:.38}#map[data-z="11"] .ovl-case{stroke-opacity:.15}
 #map[data-z="10"] .ovl,#map[data-z="9"] .ovl,#map[data-z="8"] .ovl{stroke-opacity:.25}#map[data-z="10"] .ovl-case,#map[data-z="9"] .ovl-case,#map[data-z="8"] .ovl-case{stroke-opacity:0}
 #map[data-z="13"] .lbl-bld{display:none}
+.leaflet-marker-icon.lbl-act{display:block!important}.lbl-act,.lbl-act *{color:#fca5a5!important}   /* testing sites: label at every zoom, red */
 .ovl-cat{display:none}#map[data-z="15"] .ovl-cat,#map[data-z="16"] .ovl-cat,#map[data-z="17"] .ovl-cat,#map[data-z="18"] .ovl-cat,.ovl-cat.ovl-act{display:inline}
 .lbl-jcts{display:none}#map[data-z="15"] .lbl-jcts,#map[data-z="16"] .lbl-jcts,#map[data-z="17"] .lbl-jcts,#map[data-z="18"] .lbl-jcts{display:block}
 .t-short{display:none}.z-lo .t-short{display:inline}.z-lo .t-full{display:none}
@@ -1199,13 +1200,17 @@ function classify(name){ const n = (name||'').toLowerCase();
 const siteLines = {};   // site -> [{layer, color}]
 let activeSites = [];
 function addSiteLine(site, layer, color){ (siteLines[site] = siteLines[site] || []).push({layer, color}); }
+const siteLabels = {};  // site -> [marker]: shown at every zoom (and red) while the site is testing
+function addSiteLabel(site, m){ (siteLabels[site] = siteLabels[site] || []).push(m); }
 function paintSites(){
   Object.entries(siteLines).forEach(([site, list]) => list.forEach(({layer, color}) => {
     const on = activeSites.includes(site); layer.setStyle({color: on ? CFG.testColor : color});
     if(layer._path) layer._path.classList.toggle('ovl-act', on); }));
+  Object.entries(siteLabels).forEach(([site, list]) => list.forEach(m => { const el = m.getElement && m.getElement();
+    if(el) el.classList.toggle('lbl-act', activeSites.includes(site)); }));
 }
 async function loadBase(){
-  groups.base.clearLayers(); Object.keys(siteLines).forEach(k => delete siteLines[k]);
+  groups.base.clearLayers(); Object.keys(siteLines).forEach(k => delete siteLines[k]); Object.keys(siteLabels).forEach(k => delete siteLabels[k]);
   // 1. Lakehurst boundary, runways (RALS) and test tracks (OpenStreetMap, through the Worker)
   try{
     // Saved OpenStreetMap extract (data/lakehurst.json, made by the "Fetch base data" GitHub job).
@@ -1294,7 +1299,7 @@ async function loadBase(){
         trackLines.push(ll);
         if(CFG.trackNames[el.id]){                                       // JCTS1-5 at each track's west end, close zoom only
           const w = ll.reduce((a, p) => p[1] < a[1] ? p : a);
-          posLbl(w, CFG.trackNames[el.id], 'lbl-jcts', 'left').addTo(groups.base);
+          addSiteLabel(CFG.trackNames[el.id], posLbl(w, CFG.trackNames[el.id], 'lbl-jcts', 'left').addTo(groups.base));
         }
         L.polyline(ll, {pane:'base', className:'ovl-case', color:'#0a0e16', weight:8, interactive:false}).addTo(groups.base);
         const tl = L.polyline(ll, {pane:'base', className:'ovl', color:'#f472b6', weight:4, interactive:false}).addTo(groups.base);
@@ -1391,9 +1396,11 @@ async function loadBase(){
     }));
     paintSites();
   }catch(e){ console.warn('OSM base data unavailable', e); }
-  CFG.places.forEach(pl => L.marker(pl.pos, {pane:'base', interactive:false, icon:L.divIcon({className:'lbl-detail', iconSize:null, iconAnchor:[5,5],
+  CFG.places.map(pl => L.marker(pl.pos, {pane:'base', interactive:false, icon:L.divIcon({className:'lbl-detail', iconSize:null, iconAnchor:[5,5],
     html:`<div style="display:flex;align-items:center;gap:5px;font:700 12px Inter,sans-serif;color:#f8fafc;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;white-space:nowrap">
-      <span style="width:10px;height:10px;border-radius:2px;background:#f472b6;border:1.5px solid #0a0e16;flex:none"></span>${esc(pl.name)}</div>`})}).addTo(groups.base));
+      <span style="width:10px;height:10px;border-radius:2px;background:#f472b6;border:1.5px solid #0a0e16;flex:none"></span>${esc(pl.name)}</div>`})}).addTo(groups.base)
+    ).forEach((m, i) => addSiteLabel(CFG.places[i].name, m));
+  paintSites();
   if(CFG.jumpCircle){
     L.circle(CFG.jumpCircle.center, {pane:'base', className:'ovl', radius:CFG.jumpCircle.radiusM, color:'#a78bfa', weight:2.5, fill:false, interactive:false}).addTo(groups.base);
     L.marker(CFG.jumpCircle.center, {pane:'base', interactive:false, icon:L.divIcon({className:'lbl-detail', iconSize:null,
