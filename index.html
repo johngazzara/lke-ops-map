@@ -111,6 +111,9 @@ button{font:inherit;color:inherit;cursor:pointer}
 /* aircraft + station markers */
 @keyframes devil{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
 .devil{animation:devil 1.6s ease-in-out infinite}
+@keyframes ltgFlash{0%{transform:translate(-50%,-50%) scale(.3);opacity:1}100%{transform:translate(-50%,-50%) scale(1);opacity:0}}
+.ltgFlash{position:absolute;left:0;top:0;width:70px;height:70px;border-radius:50%;border:4px solid #fde047;background:rgba(250,204,21,.25);
+  pointer-events:none;will-change:transform,opacity;animation:ltgFlash 1.1s ease-out 3}
 /* lightning strike icons: bigger the further out the map is zoomed (size follows #map[data-z]) */
 .ltgS{display:block;width:30px;height:30px;transform:translate(-50%,-50%);overflow:visible}
 #map[data-z="11"] .ltgS,#map[data-z="12"] .ltgS{width:26px;height:26px}
@@ -1077,9 +1080,19 @@ function addStrike(lat, lon, mi, t){
   const mk = L.marker([lat,lon], {interactive:false, icon:L.divIcon({className:'', iconSize:[0,0], iconAnchor:[0,0],
     html:'<svg class="ltgS" viewBox="0 0 18 18"><path d="M10 1 3 10h5l-1 7 7-9H9l1-7Z" fill="#facc15" stroke="#000" stroke-width=".8"/></svg>'})}).addTo(groups.lightning);
   strikes.push({lat, lon, mi, t, mk}); sopStrike(lat, lon, t);
+  if(t > loadedAt && Date.now() - t < 60e3) flashStrike(mk);
   const on = distNm(origin[0], origin[1], lat, lon);
   if(t > loadedAt && on > CFG.homeRadiusNm && on <= CFG.autoZoom.outRadiusNm)   // only strikes after the page loaded, not the backlog
     autoZoomOut(`⚡ Lightning ${on.toFixed(0)} nm ${compass(bearing(origin[0], origin[1], lat, lon))}`);
+}
+// New strike: a yellow ring pulses out from the icon 3 times (about 3 s), then is removed. Only transform/opacity are
+// animated (cheap on the TV), only for live strikes (not the backlog), and at most 6 flash at once.
+let flashing = 0;
+function flashStrike(mk){
+  if(flashing >= 6) return;
+  const el = mk.getElement(); if(!el) return;
+  const r = document.createElement('div'); r.className = 'ltgFlash'; el.appendChild(r); flashing++;
+  setTimeout(() => { r.remove(); flashing--; }, 3300);
 }
 function updateLtg(){
   const now = Date.now();
