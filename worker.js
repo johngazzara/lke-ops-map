@@ -79,7 +79,7 @@ export default {
         const t = Date.now();
         try { const r = await fetch(feed('40.0320', '-74.4011', 25, 40.032), { headers: { 'User-Agent': 'LKE-Ops-Map/1.0', ...hdr }, signal: AbortSignal.timeout(6000) });
           let body = (await r.text()).trim(); if (conv && r.ok && body.startsWith('{')) { try { body = conv(body, 40.032, -74.4011, 25); } catch (e) {} } let count = null; try { const j = JSON.parse(body); count = (j.ac || j.aircraft || []).length; } catch (e) {}
-          out[new URL(feed('0','0',1,0)).host] = { status: r.status, aircraft: count, ms: Date.now() - t, start: count == null ? body.slice(0, 60) : undefined };
+          out[new URL(feed('0','0',1,0)).host] = { status: r.status, aircraft: count, ms: Date.now() - t, start: r.ok && count ? undefined : body.slice(0, 120) };
         } catch (e) { out[new URL(feed('0','0',1,0)).host] = { error: String(e), ms: Date.now() - t }; }
       }
       return new Response(JSON.stringify(out), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
