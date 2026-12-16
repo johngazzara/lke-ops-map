@@ -24,7 +24,8 @@ Live: https://johngazzara.github.io/lke-ops-map/ (GitHub Pages, `main` branch, r
 - Detail labels (towers, buildings, tracks, jump circle) show only at zoom >= 13.
 - NAVAIR South Box (no-fly box SW of RALS, corners from the user, `CFG.southBox`) is drawn red-dashed. The yellow Lakehurst outline
   drawn on the map is `lakehurstOutline` in data/lakehurst.json = the OSM-derived outline unioned with the box (shapely);
-  the runtime OSM clipping is only a fallback. If the OSM extract is refreshed, rebuild that union.
+  then hand-trimmed per the user (Dec 2026): the strip/spike west of the box removed so the NW side follows the box's
+  north edge, and a small spike near the front gate removed. The runtime OSM clipping is only a fallback. If the OSM extract is refreshed, redo both.
 
 ## Key places (lat, lon)
 - Building 672 / map centre: 40.03200, -74.40106
