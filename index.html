@@ -421,6 +421,9 @@ const CFG = {
   // KNEL Class D surface area (14 CFR 71, AEA NJ D Lakehurst): SFC–2,600 MSL within 4.2 NM of 40°02'00"N 74°21'13"W.
   // Active per the Chart Supplement: Mon–Wed 1300–1700Z‡, Thu–Fri 1300–0100Z‡ (= 08–12 / 08–20 local); Class G otherwise.
   classD: {show: false, center: [40.03333, -74.35361], radiusNm: 4.2, hours: {1:[8,12], 2:[8,12], 3:[8,12], 4:[8,20], 5:[8,20]}},   // hidden for now (user, 15 Dec 2026)
+  // NAVAIR South Box (no-fly box by RALS), corners as given by the user (DDM → decimal). The Lakehurst outline in
+  // data/lakehurst.json ("lakehurstOutline") is the OSM-derived outline unioned with this box (shapely, Dec 2026).
+  southBox: {name:'NAVAIR South Box', corners: [[40.036930, -74.443177], [40.014385, -74.359367], [39.982998, -74.374268], [39.991783, -74.423423]]},
   jumpCircle: {center: [40.03653, -74.37089], radiusM: 610},   // from the mapped clearing (heath area)
   ralsTower: [40.02347, -74.39376],
   ralsHeading: 111,                         // RALS true heading toward the SE end (mapped centreline: 111° / 291°)
@@ -1285,8 +1288,9 @@ async function loadBase(){
       const eastOfRoad = clip(raw, p => p[1] - westAt(p[0]), x => roadHits.push(x));
       lines.push(...clip(eastOfRoad, p => p[0] - CFG.lakehurstSouthLat));
       roadHits.filter(x => x[0] >= CFG.lakehurstSouthLat).forEach(x => crossLats.push(x[0]));
-      lines.forEach(ll => L.polyline(ll, {pane:'base', color:BASE_COL.lakehurst, weight:3, opacity:.95, interactive:false}).addTo(groups.base));
-      outlineLines.push(...lines);
+      if(!j.lakehurstOutline){   // fallback: draw the OSM pieces (the stored outline below replaces them)
+        lines.forEach(ll => L.polyline(ll, {pane:'base', color:BASE_COL.lakehurst, weight:3, opacity:.95, interactive:false}).addTo(groups.base));
+        outlineLines.push(...lines); }
       if(lines.length && !labelled.lh){ labelled.lh = 1;
         // centred just above the outline's northern edge, so it never sits on the line
         const bb = L.latLngBounds(lines.flat());
@@ -1294,11 +1298,22 @@ async function loadBase(){
           html:'<span style="position:absolute;transform:translate(-50%,calc(-100% - 6px));font:700 13px Inter,sans-serif;color:#f8fafc;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;white-space:nowrap">NAES Lakehurst</span>'})}).addTo(groups.base); }
     });
     // Close the outline along Pinehurst Road between where the perimeter meets it.
-    if(crossLats.length >= 2){
+    if(crossLats.length >= 2 && !j.lakehurstOutline){
       const lo = Math.min(...crossLats), hi = Math.max(...crossLats);
       const seg = [[lo, westAt(lo)], ...roadPts.filter(p => p[0] > lo && p[0] < hi), [hi, westAt(hi)]];
       L.polyline(seg, {pane:'base', color:BASE_COL.lakehurst, weight:3, opacity:.95, interactive:false}).addTo(groups.base);
       outlineLines.push(seg);
+    }
+    // Stored Lakehurst outline (OSM outline + NAVAIR South Box) and the South Box itself
+    if(j.lakehurstOutline){
+      L.polygon(j.lakehurstOutline, {pane:'base', color:BASE_COL.lakehurst, weight:3, opacity:.95, fill:false, interactive:false}).addTo(groups.base);
+      outlineLines.push([...j.lakehurstOutline, j.lakehurstOutline[0]]);
+    }
+    if(CFG.southBox){
+      L.polygon(CFG.southBox.corners, {pane:'base', color:'#ef4444', weight:2, dashArray:'8 5', fillColor:'#ef4444', fillOpacity:.12, interactive:false}).addTo(groups.base);
+      const c = L.latLngBounds(CFG.southBox.corners).getCenter();
+      L.marker(c, {pane:'base', interactive:false, icon:L.divIcon({className:'', iconSize:null,
+        html:'<span style="position:absolute;transform:translate(-50%,-50%);font:700 11px Inter,sans-serif;color:#fecaca;text-shadow:0 0 3px #000,0 0 3px #000;white-space:nowrap;text-align:center;line-height:1.2">NAVAIR South Box<br>NO FLY</span>'})}).addTo(groups.base);
     }
     // Trim RALS where it first crosses the Lakehurst outline, stopping ~60 m inside so the thick line stays within it.
     if(ralsLys.length && outlineLines.length){

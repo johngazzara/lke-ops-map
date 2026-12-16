@@ -22,6 +22,9 @@ Live: https://johngazzara.github.io/lke-ops-map/ (GitHub Pages, `main` branch, r
 - RALS = the runway nearest our building (OSM way 170671500, ref 12/30). Its mapped line stops ~1 km short, so it is extended to `CFG.ralsSE`.
 - Test tracks = the 5 OSM rail ways within ~1.5 nm of the building. EMALS / Steam Cats / 355 are at the SE end of RALS (`CFG.places`).
 - Detail labels (towers, buildings, tracks, jump circle) show only at zoom >= 13.
+- NAVAIR South Box (no-fly box SW of RALS, corners from the user, `CFG.southBox`) is drawn red-dashed. The yellow Lakehurst outline
+  drawn on the map is `lakehurstOutline` in data/lakehurst.json = the OSM-derived outline unioned with the box (shapely);
+  the runtime OSM clipping is only a fallback. If the OSM extract is refreshed, rebuild that union.
 
 ## Key places (lat, lon)
 - Building 672 / map centre: 40.03200, -74.40106
