@@ -22,10 +22,19 @@ const ALLOWED_ORIGINS = [SITE, 'null'];                   // 'null' = index.html
 // Check /adsb/status to see which feeds answer.
 // Keyed backup: flyitalyadsb (free key by email). Used second when the Worker secret FLYITALY_KEY is set.
 const FLYITALY = (la, lo, r) => `https://api.flyitalyadsb.com/v2/lat/${la}/lon/${lo}/dist/${r}`;
+// Emergency-only fallback: avioadsb.org, keyless (1 request / 10 s, 100 a day per network). Only tried after the
+// main feeds fail, and this instance stops using it after 80 calls in a UTC day.
+const AVIO = (la, lo, r) => `https://avioadsb.org/v1/point/${la}/${lo}/${Math.min(+r, 100)}`;
+let AVIO_DAY = '', AVIO_N = 0, AVIO_NEXT = 0;
+function avioOk() { const d = new Date().toISOString().slice(0, 10), now = Date.now();
+  if (d !== AVIO_DAY) { AVIO_DAY = d; AVIO_N = 0; }
+  if (AVIO_N >= 80 || now < AVIO_NEXT) return false;
+  AVIO_N++; AVIO_NEXT = now + 10e3; return true; }
 function feedsFor(env) {
   const list = FEEDS.map(f => [f, {}]);
   if (env && env.FLYITALY_KEY) list.splice(1, 0, [FLYITALY, { 'X-Api-Key': env.FLYITALY_KEY }]);
   // OpenSky (OPENSKY/openskyToAc below) times out from Cloudflare (Dec 2026), so it is not in the chain.
+  list.push([AVIO, {}, null, avioOk]);
   return list;
 }
 const ADSB_MEM = new Map();
@@ -64,8 +73,9 @@ export default {
       const out = {};
       const checks = feedsFor(env); if (url.searchParams.get('fi') === '1') checks.push([ADSBFI, {}]);
       if (url.searchParams.get('try') === '1')   // one-off check of other candidate feeds
-        checks.push([(la, lo, r) => `https://api.adsb.one/v2/point/${la}/${lo}/${r}`, {}]);   // adsb.fi only when asked
-      for (const [feed, hdr, conv] of checks) {
+        checks.push([(la, lo, r) => `https://api.adsb.one/v2/point/${la}/${lo}/${r}`, {}]);
+      // avioadsb (100 calls/day) is only checked with ?avio=1
+      for (const [feed, hdr, conv] of checks.filter(c => c[0] !== AVIO || url.searchParams.get('avio') === '1')) {
         const t = Date.now();
         try { const r = await fetch(feed('40.0320', '-74.4011', 25, 40.032), { headers: { 'User-Agent': 'LKE-Ops-Map/1.0', ...hdr }, signal: AbortSignal.timeout(6000) });
           let body = (await r.text()).trim(); if (conv && r.ok && body.startsWith('{')) { try { body = conv(body, 40.032, -74.4011, 25); } catch (e) {} } let count = null; try { const j = JSON.parse(body); count = (j.ac || j.aircraft || []).length; } catch (e) {}
@@ -131,7 +141,8 @@ async function adsb(request, url, env) {
   const send = (body, stale) => new Response(body, { headers: { ...cors, 'Content-Type': 'application/json', ...(stale ? { 'X-Stale': '1' } : {}) } });
   if (mem && now - mem.t < 8000) return send(mem.body);
   if (ADSB_BACKOFF > now && mem) return send(mem.body, true);   // a feed said "too many requests": wait, serve the last list
-  for (const [feed, hdr, convert] of feedsFor(env)) {
+  for (const [feed, hdr, convert, allowed] of feedsFor(env)) {
+    if (allowed && !allowed()) continue;
     try {
       const res = await fetch(feed(la.toFixed(4), lo.toFixed(4), r, la),
         { headers: { 'User-Agent': 'LKE-Ops-Map/1.0', ...hdr }, signal: AbortSignal.timeout(7000) });
