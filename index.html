@@ -555,10 +555,9 @@ map.fitBounds(ringBounds(CFG.homeRadiusNm), {padding:[24, 24]});
 function autoZoomOut(why){
   const now = Date.now();
   if(now - lastUser < 60e3 || now - loadedAt < 30e3) return;
-  if(outUntil > now){ outUntil = now + CFG.autoZoom.holdMs; $('zoomNote').textContent = why; return; }   // already out: extend
+  if(outUntil > now){ outUntil = now + CFG.autoZoom.holdMs; return; }   // already out: extend
   if(now - lastOut < CFG.autoZoom.cooldownMs) return;
   lastOut = now; outUntil = now + CFG.autoZoom.holdMs;
-  $('zoomNote').textContent = why; $('zoomNote').style.display = 'block';
   map.flyToBounds(ringBounds(CFG.autoZoom.outRadiusNm), {padding:[8, 8], duration:1.2});
 }
 setInterval(() => { if(outUntil && Date.now() > outUntil && Date.now() - lastUser > 60e3) goHome(); }, 1000);
@@ -1092,18 +1091,18 @@ function updateLtg(){
   $('l5').textContent = c(5); $('l15').textContent = c(10); $('l30').textContent = c(15); $('l20').textContent = c(20);
   drawSop(); syncLtgCard();   // card while strikes are within 20 nm, or while the SOP timer / all-clear shows
   const near = strikes.reduce((a,s) => !a || s.om < a.om ? s : a, null), last = strikes.reduce((a,s) => !a || s.t > a.t ? s : a, null);
-  $('ltgNear').textContent = near ? `Closest ${near.om.toFixed(1)} nm ${compass(bearing(origin[0],origin[1],near.lat,near.lon))} · latest ${ago(now - last.t)}` : '';
+  $('ltgNear').textContent = '';   // no "Closest … nm" line
   const b = $('ltgBanner'), in5 = strikes.filter(s => s.om <= 5), in15 = strikes.filter(s => s.om <= 15);
   b.style.display = 'none';   // no lightning banner over the map; the side panel shows it
 }
 connectLtg(); setInterval(updateLtg, 5000);
 
-/* Demo: ?demo=ltg drops one fake strike 15 nm out (35 s after load, after the start-up guard) to show the auto zoom-out.
+/* Demo: ?demo=ltg drops one fake strike 14 nm out (35 s after load, after the start-up guard) to show the auto zoom-out.
    Only on that URL; normal screens never do this. */
 if(new URLSearchParams(location.search).get('demo') === 'ltg') setTimeout(() => {
-  const brg = Math.random() * 2 * Math.PI, d = 15 / 60;                       // 15 nm in degrees of latitude
+  const brg = Math.random() * 2 * Math.PI, d = 14 / 60;                       // 14 nm (exactly 15 lands a hair past the ≤15 ring)
   const lat = origin[0] + d * Math.cos(brg), lon = origin[1] + d * Math.sin(brg) / Math.cos(origin[0] * Math.PI / 180);
-  lastUser = 0; addStrike(lat, lon, nm2mi(15), Date.now()); updateLtg();
+  lastUser = 0; addStrike(lat, lon, nm2mi(14), Date.now()); updateLtg();
 }, 35e3);
 
 /* ======================== ICONS (line SVGs, 24x24) ======================== */
