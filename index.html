@@ -1054,9 +1054,7 @@ function updateLtg(){
   const near = strikes.reduce((a,s) => !a || s.om < a.om ? s : a, null), last = strikes.reduce((a,s) => !a || s.t > a.t ? s : a, null);
   $('ltgNear').textContent = near ? `Closest ${near.om.toFixed(1)} nm ${compass(bearing(origin[0],origin[1],near.lat,near.lon))} · latest ${ago(now - last.t)}` : '';
   const b = $('ltgBanner'), in5 = strikes.filter(s => s.om <= 5), in15 = strikes.filter(s => s.om <= 15);
-  if(in5.length){ b.style.display = 'block'; b.className = 'hud red'; b.textContent = `⚡ Lightning within 5 nm · ${ago(now - Math.max(...in5.map(s => s.t)))}`; }
-  else if(in15.length){ b.style.display = 'block'; b.className = 'hud'; b.textContent = `⚡ Lightning within 15 nm · ${ago(now - Math.max(...in15.map(s => s.t)))}`; }
-  else b.style.display = 'none';
+  b.style.display = 'none';   // no lightning banner over the map; the side panel shows it
 }
 connectLtg(); setInterval(updateLtg, 5000);
 
