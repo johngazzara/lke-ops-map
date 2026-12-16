@@ -26,6 +26,8 @@ button:disabled{opacity:.6;cursor:default}
 .preview{background:#0d121c;border-radius:8px;padding:10px 12px;display:flex;align-items:center;gap:10px;overflow:hidden;white-space:nowrap}
 .preview b{background:var(--accent);color:#fff;font-size:12px;padding:3px 8px;border-radius:4px;flex:none}
 .preview span{color:#fb923c;font-weight:700;overflow:hidden;text-overflow:ellipsis}
+.preview span.test{color:#f87171;white-space:normal}.preview span.off{color:#94a3b8;font-weight:400}
+[hidden]{display:none!important}
 #status{min-height:24px;font-weight:600}
 #status.ok{color:#4ade80}#status.err{color:#f87171}
 .note{color:var(--dim);font-size:13px;margin-top:14px}
@@ -85,19 +87,24 @@ input[type=text]{width:100%;font:16px Inter,sans-serif;color:var(--ink);backgrou
   const store = { get(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }, set(k, v){ try{ v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); }catch(e){} } };
   const saved = store.get('lkeops.submitCode');
   if(saved){ $('code').value = saved; $('remember').checked = true; }
-  const upd = () => { const t = $('text').value; $('count').textContent = t.length + ' / 140'; $('pv').textContent = t.trim() || 'Your headline appears like this'; };
-  $('text').addEventListener('input', upd); upd();
+  const upd = () => { const t = $('text').value; $('count').textContent = t.length + ' / 140';
+    if(mode === 'test'){ const on = [...document.querySelectorAll('#sites input:checked')].map(i => i.value);
+      $('pv').className = on.length ? 'test' : 'off';
+      $('pv').textContent = on.length ? `There is active testing today at ${on.join(', ')}` : 'No testing message in the crawl'; }
+    else { $('pv').className = ''; $('pv').textContent = t.trim() || 'Your headline appears like this'; } };
   let mode = 'text', photo = null;
+  $('text').addEventListener('input', upd); upd();
   const SITES = ['JCTS1', 'JCTS3', 'JCTS4', 'JCTS5', 'RALS', 'Steam Cats', 'EMALS'];
   $('sites').innerHTML = SITES.map(n => `<label class="site">${n}<input type="checkbox" value="${n}" aria-label="${n} testing today"></label>`).join('');
+  $('sites').addEventListener('change', () => upd());
   async function loadTesting(){
     try{ const j = await (await fetch(WORKER + '/testing', {cache:'no-store'})).json();
-      document.querySelectorAll('#sites input').forEach(i => { i.checked = (j.sites || []).includes(i.value); });
+      document.querySelectorAll('#sites input').forEach(i => { i.checked = (j.sites || []).includes(i.value); }); upd();
       $('tUpd').textContent = j.updated ? 'updated ' + new Date(j.updated).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) : '';
     }catch(e){ $('tUpd').textContent = 'could not load current state'; }
   }
   const setMode = m => { mode = m; document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === m));
-    $('textBox').hidden = m !== 'text'; $('photoBox').hidden = m !== 'photo'; $('testBox').hidden = m !== 'test'; $('pvBox').hidden = m === 'test';
+    $('textBox').hidden = m !== 'text'; $('photoBox').hidden = m !== 'photo'; $('testBox').hidden = m !== 'test'; $('pvBox').hidden = m === 'photo'; upd();
     $('text').required = m === 'text';
     $('go').textContent = m === 'text' ? 'Submit headline' : m === 'photo' ? 'Submit photo' : 'Update testing'; $('status').textContent = '';
     if(m === 'test') loadTesting(); };
