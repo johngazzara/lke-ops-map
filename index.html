@@ -39,6 +39,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1
 #map[data-z="11"] .ovl{stroke-opacity:.38}#map[data-z="11"] .ovl-case{stroke-opacity:.15}
 #map[data-z="10"] .ovl,#map[data-z="9"] .ovl,#map[data-z="8"] .ovl{stroke-opacity:.25}#map[data-z="10"] .ovl-case,#map[data-z="9"] .ovl-case,#map[data-z="8"] .ovl-case{stroke-opacity:0}
 #map[data-z="13"] .lbl-bld{display:none}
+.ovl-cat{display:none}#map[data-z="15"] .ovl-cat,#map[data-z="16"] .ovl-cat,#map[data-z="17"] .ovl-cat,#map[data-z="18"] .ovl-cat,.ovl-cat.ovl-act{display:inline}
 .lbl-jcts{display:none}#map[data-z="15"] .lbl-jcts,#map[data-z="16"] .lbl-jcts,#map[data-z="17"] .lbl-jcts,#map[data-z="18"] .lbl-jcts{display:block}
 .t-short{display:none}.z-lo .t-short{display:inline}.z-lo .t-full{display:none}
 #map[data-z="10"] .lbl-major,#map[data-z="9"] .lbl-major,#map[data-z="8"] .lbl-major,#map[data-z="7"] .lbl-major{display:none}
@@ -428,6 +429,13 @@ const CFG = {
   // NAVAIR South Box (no-fly box by RALS), corners as given by the user (DDM → decimal). The Lakehurst outline in
   // data/lakehurst.json ("lakehurstOutline") is the OSM-derived outline unioned with this box (shapely, Dec 2026).
   southBox: {name:'NAVAIR South Box', corners: [[40.036930, -74.443177], [40.014385, -74.359367], [39.982998, -74.374268], [39.991783, -74.423423]]},
+  // Catapult tracks at the east end of RALS, traced by the user on the satellite map (Dec 2026). Shown at zoom 15+,
+  // or at any zoom while that site is marked as testing.
+  catLines: {'Steam Cats': [[[40.0181, -74.380296], [40.017958, -74.379697], [40.017758, -74.379076], [40.017649, -74.378562], [40.017558, -74.378305]], [[40.018221, -74.381624], [40.018133, -74.381388], [40.018013, -74.380982], [40.017923, -74.380725], [40.017766, -74.380061], [40.017604, -74.379654], [40.017443, -74.379333], [40.017377, -74.379055], [40.017326, -74.378755], [40.017264, -74.378519]]],
+             'EMALS': [[[40.01804, -74.381726], [40.01798, -74.381597], [40.017849, -74.381212], [40.0177, -74.380848], [40.017659, -74.380677], [40.01761, -74.380548], [40.017342, -74.379328], [40.017161, -74.378942], [40.01705, -74.37875]]]},
+  catColors: {'Steam Cats':'#4ade80', 'EMALS':'#f97316'},
+  ralsCutLon: -74.3822,                     // the RALS line stops here, west of the EMALS / Steam Cats tracks
+  testColor: '#ef4444',                     // site lines while that site is marked as testing today (submit.html "Testing")
   jumpCircle: {center: [40.03653, -74.37089], radiusM: 610},   // from the mapped clearing (heath area)
   ralsTower: [40.02347, -74.39376],
   ralsHeading: 111,                         // RALS true heading toward the SE end (mapped centreline: 111° / 291°)
@@ -1187,8 +1195,17 @@ function classify(name){ const n = (name||'').toLowerCase();
   if(/mcguire/.test(n)) return 'mcguire';
   if(/\bdix\b/.test(n)) return 'dix';
   return null; }
+/* Test sites: their map lines (normal colour) so they can turn red when marked as testing today. */
+const siteLines = {};   // site -> [{layer, color}]
+let activeSites = [];
+function addSiteLine(site, layer, color){ (siteLines[site] = siteLines[site] || []).push({layer, color}); }
+function paintSites(){
+  Object.entries(siteLines).forEach(([site, list]) => list.forEach(({layer, color}) => {
+    const on = activeSites.includes(site); layer.setStyle({color: on ? CFG.testColor : color});
+    if(layer._path) layer._path.classList.toggle('ovl-act', on); }));
+}
 async function loadBase(){
-  groups.base.clearLayers();
+  groups.base.clearLayers(); Object.keys(siteLines).forEach(k => delete siteLines[k]);
   // 1. Lakehurst boundary, runways (RALS) and test tracks (OpenStreetMap, through the Worker)
   try{
     // Saved OpenStreetMap extract (data/lakehurst.json, made by the "Fetch base data" GitHub job).
@@ -1280,7 +1297,8 @@ async function loadBase(){
           posLbl(w, CFG.trackNames[el.id], 'lbl-jcts', 'left').addTo(groups.base);
         }
         L.polyline(ll, {pane:'base', className:'ovl-case', color:'#0a0e16', weight:8, interactive:false}).addTo(groups.base);
-        L.polyline(ll, {pane:'base', className:'ovl', color:'#f472b6', weight:4, interactive:false}).addTo(groups.base);
+        const tl = L.polyline(ll, {pane:'base', className:'ovl', color:'#f472b6', weight:4, interactive:false}).addTo(groups.base);
+        if(CFG.trackNames[el.id]) addSiteLine(CFG.trackNames[el.id], tl, '#f472b6');
         if(!labelled.tracks){ labelled.tracks = 1;
           const e = ll.reduce((a, p) => p[1] > a[1] ? p : a); majorLbl([e[0] - .0012, e[1]], 'Test Tracks', 'Tracks').addTo(groups.base); }
         return;
@@ -1357,7 +1375,21 @@ async function loadBase(){
         }
       }
     }
+    // RALS stops west of the catapult tracks (CFG.ralsCutLon)
+    if(ralsLys.length && CFG.ralsCutLon){
+      const ll = ralsLys[1].getLatLngs().map(p => [p.lat, p.lng]); if(ll[0][1] > ll[ll.length-1][1]) ll.reverse();
+      const i = ll.findIndex(p => p[1] > CFG.ralsCutLon);
+      if(i > 0){ const a = ll[i-1], b = ll[i], t = (CFG.ralsCutLon - a[1]) / (b[1] - a[1]);
+        ll.splice(i, ll.length - i, [a[0] + t*(b[0] - a[0]), CFG.ralsCutLon]); ralsLys.forEach(l => l.setLatLngs(ll)); }
+    }
+    if(ralsLys.length) addSiteLine('RALS', ralsLys[1], '#22d3ee');
     ralsLabel();
+    // Catapult tracks (Steam Cats green, EMALS orange): close zoom only, or always while testing
+    Object.entries(CFG.catLines || {}).forEach(([site, lines]) => lines.forEach(ll => {
+      L.polyline(ll, {pane:'base', className:'ovl-case ovl-cat', color:'#0a0e16', weight:6, interactive:false}).addTo(groups.base);
+      addSiteLine(site, L.polyline(ll, {pane:'base', className:'ovl ovl-cat', color:CFG.catColors[site], weight:3, interactive:false}).addTo(groups.base), CFG.catColors[site]);
+    }));
+    paintSites();
   }catch(e){ console.warn('OSM base data unavailable', e); }
   CFG.places.forEach(pl => L.marker(pl.pos, {pane:'base', interactive:false, icon:L.divIcon({className:'lbl-detail', iconSize:null, iconAnchor:[5,5],
     html:`<div style="display:flex;align-items:center;gap:5px;font:700 12px Inter,sans-serif;color:#f8fafc;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;white-space:nowrap">
@@ -1412,6 +1444,9 @@ async function loadMessages(){
     // with GitHub history, a line not added in the last msgHours is old (expired); without it, use first-seen time
     const own = lines.filter(l => now - (added[l] || (added.__ok ? 0 : seen[l])) < life)
       .map(l => l.startsWith('!') ? {text: l.slice(1).trim(), urgent: true} : {text: l});
+    // active testing sites (submit.html "Testing" tab): one orange crawl item
+    const own2 = activeSites.length ? [{text: `There is active testing today at ${activeSites.join(', ')}`}] : [];
+    own.unshift(...own2);
     // headlines sent from submit.html (kept 24 h by the Worker)
     let sub = [];
     try{ sub = ((await getJSON(`${CFG.worker}/headlines`, {}, 15000)).items || []).map(x => ({text: x.text})); }catch(e){}
@@ -1434,7 +1469,14 @@ async function loadNews(){
     tr.style.animationDuration = Math.max(30, (tr.scrollWidth / 2) / pxPerSec) + 's';
   }catch(e){ console.warn('news unavailable', e); }
 }
-if(CFG.worker){ loadNews(); setInterval(loadNews, 15*60e3); }
+/* Active testing sites: checked every minute; a change repaints the site lines and refreshes the crawl. */
+async function loadTesting(){
+  if(!CFG.worker) return;
+  try{ const j = await getJSON(`${CFG.worker}/testing`, {}, 15000); const s = (j.sites || []).slice().sort();
+    if(s.join('|') !== activeSites.slice().sort().join('|')){ activeSites = s; paintSites(); loadNews(); }
+  }catch(e){}
+}
+if(CFG.worker){ loadTesting().then(() => loadNews()); setInterval(loadNews, 15*60e3); setInterval(loadTesting, 60e3); }
 
 /* ======================== SUBMITTED PHOTOS (replace the aircraft list while there are any) ======================== */
 let photos = [], phIx = 0, phT = null;

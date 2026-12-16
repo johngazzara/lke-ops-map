@@ -36,6 +36,13 @@ button:disabled{opacity:.6;cursor:default}
 .drop:focus-within{border-color:#3b82f6}
 .drop input{position:absolute;opacity:0;width:1px;height:1px}
 #ph{max-width:100%;max-height:260px;border-radius:8px;display:none;margin:0 auto}
+.sites{display:flex;flex-direction:column;gap:8px}
+.site{display:flex;align-items:center;justify-content:space-between;background:#0d121c;border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-weight:600;cursor:pointer}
+.site input{appearance:none;-webkit-appearance:none;width:46px;height:26px;border-radius:13px;background:#334155;position:relative;cursor:pointer;transition:background .15s;flex:none}
+.site input::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .15s}
+.site input:checked{background:#ef4444}.site input:checked::after{left:23px}
+.site input:focus-visible{outline:2px solid #3b82f6;outline-offset:2px}
+.hint{color:var(--dim);font-size:13px;margin:8px 0 0}
 input[type=text]{width:100%;font:16px Inter,sans-serif;color:var(--ink);background:#0d121c;border:1px solid var(--line);border-radius:8px;padding:10px 12px}
 </style>
 </head>
@@ -44,17 +51,22 @@ input[type=text]{width:100%;font:16px Inter,sans-serif;color:var(--ink);backgrou
   <h1>Submit to the TV</h1>
   <p class="lead">Headlines scroll across the bottom of the LKE Ops Map TV; photos show in its side panel. Both disappear after 24 hours.</p>
   <form id="f" autocomplete="off">
-    <div class="tabs" role="group" aria-label="What to submit"><button type="button" data-m="text" aria-pressed="true">Headline</button><button type="button" data-m="photo" aria-pressed="false">Photo</button></div>
+    <div class="tabs" role="group" aria-label="What to submit"><button type="button" data-m="text" aria-pressed="true">Headline</button><button type="button" data-m="photo" aria-pressed="false">Photo</button><button type="button" data-m="test" aria-pressed="false">Testing</button></div>
     <div id="photoBox" hidden>
       <label class="drop" for="file"><input id="file" type="file" accept="image/*"><span id="dropTxt">Tap to choose a photo</span><img id="ph" alt="Selected photo preview"></label>
       <div style="margin-top:12px"><label for="cap">Caption (optional) <small id="ccount">0 / 80</small></label>
         <input id="cap" type="text" maxlength="80" placeholder="e.g. Sunset over Hangar 1"></div>
     </div>
+    <div id="testBox" hidden>
+      <label>Active testing today <small id="tUpd"></small></label>
+      <div id="sites" class="sites"></div>
+      <p class="hint">Turn on every site testing today. Active sites show in red on the TV map and in the news crawl. Everything resets at midnight.</p>
+    </div>
     <div id="textBox">
       <label for="text">Headline <small id="count">0 / 140</small></label>
       <textarea id="text" maxlength="140" required placeholder="e.g. Range closed 1400–1600 today"></textarea>
     </div>
-    <div class="preview" aria-hidden="true"><b>USNI News</b><span id="pv">Your headline appears like this</span></div>
+    <div class="preview" id="pvBox" aria-hidden="true"><b>NAVY NEWS</b><span id="pv">Your headline appears like this</span></div>
     </div>
     <div>
       <label for="code">Passcode</label>
@@ -76,9 +88,19 @@ input[type=text]{width:100%;font:16px Inter,sans-serif;color:var(--ink);backgrou
   const upd = () => { const t = $('text').value; $('count').textContent = t.length + ' / 140'; $('pv').textContent = t.trim() || 'Your headline appears like this'; };
   $('text').addEventListener('input', upd); upd();
   let mode = 'text', photo = null;
+  const SITES = ['JCTS1', 'JCTS3', 'JCTS4', 'JCTS5', 'RALS', 'Steam Cats', 'EMALS'];
+  $('sites').innerHTML = SITES.map(n => `<label class="site">${n}<input type="checkbox" value="${n}" aria-label="${n} testing today"></label>`).join('');
+  async function loadTesting(){
+    try{ const j = await (await fetch(WORKER + '/testing', {cache:'no-store'})).json();
+      document.querySelectorAll('#sites input').forEach(i => { i.checked = (j.sites || []).includes(i.value); });
+      $('tUpd').textContent = j.updated ? 'updated ' + new Date(j.updated).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) : '';
+    }catch(e){ $('tUpd').textContent = 'could not load current state'; }
+  }
   const setMode = m => { mode = m; document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === m));
-    $('textBox').hidden = m !== 'text'; $('photoBox').hidden = m !== 'photo'; $('text').required = m === 'text';
-    $('go').textContent = m === 'text' ? 'Submit headline' : 'Submit photo'; $('status').textContent = ''; };
+    $('textBox').hidden = m !== 'text'; $('photoBox').hidden = m !== 'photo'; $('testBox').hidden = m !== 'test'; $('pvBox').hidden = m === 'test';
+    $('text').required = m === 'text';
+    $('go').textContent = m === 'text' ? 'Submit headline' : m === 'photo' ? 'Submit photo' : 'Update testing'; $('status').textContent = '';
+    if(m === 'test') loadTesting(); };
   document.querySelector('.tabs').addEventListener('click', e => { const b = e.target.closest('button'); if(b) setMode(b.dataset.m); });
   $('cap').addEventListener('input', () => { $('ccount').textContent = $('cap').value.length + ' / 80'; });
   // Shrink to at most 1280 px and re-encode as JPEG: small upload, and the camera's hidden data (GPS etc.) is dropped.
@@ -103,6 +125,21 @@ input[type=text]{width:100%;font:16px Inter,sans-serif;color:var(--ink);backgrou
     e.preventDefault();
     const text = $('text').value.trim(), code = $('code').value;
     if(!code || (mode === 'text' && !text)) return;
+    if(mode === 'test'){
+      const sites = [...document.querySelectorAll('#sites input:checked')].map(i => i.value);
+      $('go').disabled = true; $('status').className = ''; $('status').textContent = 'Sending…';
+      try{
+        const r = await fetch(WORKER + '/testing', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({code, sites})});
+        const j = await r.json().catch(() => ({}));
+        if(!r.ok) throw new Error(j.error || ('Error ' + r.status));
+        store.set('lkeops.submitCode', $('remember').checked ? code : null);
+        $('status').className = 'ok';
+        $('status').textContent = sites.length ? `Active today: ${sites.join(', ')}. The TV updates within a minute.` : 'No active testing. The TV updates within a minute.';
+        loadTesting();
+      }catch(err){ $('status').className = 'err'; $('status').textContent = err.message === 'Failed to fetch' ? 'Could not reach the server. Try again.' : err.message; }
+      finally{ $('go').disabled = false; }
+      return;
+    }
     if(mode === 'photo' && !photo){ $('status').className = 'err'; $('status').textContent = 'Choose a photo first.'; return; }
     $('go').disabled = true; $('status').className = ''; $('status').textContent = 'Sending…';
     try{

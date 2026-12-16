@@ -46,6 +46,13 @@ No test suite. Render with Playwright (headless Chromium), routing network calls
 Auto-reload when a new version is published,
 TFR/airspace overlay, NOTAMs (`CFG.notamUrl`). Building 562 needs coordinates from the user.
 
+## Active testing (`/testing`)
+submit.html "Testing" tab: passcode + toggles for JCTS1, JCTS3, JCTS4, JCTS5, RALS, Steam Cats, EMALS → Worker KV key `testing`
+({sites, day}); it only counts on the New York day it was set. TVs poll every 60 s: active sites' lines turn red (`CFG.testColor`,
+shown at every zoom) and the crawl gets one orange item "There is active testing today at …".
+Steam Cats (green, 2 lines) / EMALS (orange) track lines are `CFG.catLines`, traced by the user; zoom 15+ unless active.
+RALS line is cut at `CFG.ralsCutLon` so it stops west of them.
+
 ## Lightning SOP (`CFG.sop`)
 Strike within 5 nm of RALS Tower (`timerSite`) → "PAUSE TESTING" 30:00 countdown from the LAST such strike, then "CLEAR TO RESUME" for 5 min.
 Site counters (separate from the timer): strikes within 0.3 nm of 672 / RALS (nearest site only), kept 3 days (`siteHours`), with "x ago". State in localStorage (`lkeops.sop`) so reloads keep it.

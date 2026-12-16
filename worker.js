@@ -1,5 +1,6 @@
 // Cloudflare Worker for the LKE Ops Map.
 //   /tiles/{z}/{x}/{y}.png?s=voyager|voyager_nolabels|dark_all -> CARTO basemap; the CARTO key is a Worker secret, never in the page
+//   /testing                -> GET today's active test sites; POST {code, sites} sets them (passcode)
 //   /news                   -> recent NAWCAD Lakehurst / NAWCAD stories + USNI News headlines (RSS), cached 15 min; ?status=1 checks the feeds
 //   /submit (POST)          -> add a ticker headline from submit.html (needs the SUBMIT_CODE secret); kept 24 h in KV
 //   /headlines              -> current submitted headlines
@@ -85,6 +86,7 @@ export default {
     if (url.pathname.startsWith('/tiles/')) return tiles(request, env, ctx, url);
     if (url.pathname === '/adsb') return adsb(request, url, env);
     if (url.pathname === '/ltg') return ltgShared(request, env);
+    if (url.pathname === '/testing') return testing(request, env);
     if (url.pathname === '/adsb/status') {          // which aircraft feeds answer from Cloudflare right now (status only)
       const out = {};
       const checks = feedsFor(env); if (url.searchParams.get('fi') === '1') checks.push([ADSBFI, {}]);
@@ -371,5 +373,37 @@ async function ltgShared(request, env) {
   if (dT <= LTG_TIMER_NM && (!rec.last || t > rec.last.t + 30e3)) { rec.last = { t, d: +dT.toFixed(2), lat: +lat.toFixed(4), lon: +lon.toFixed(4) }; changed = true; }
   if (changed) { await env.HEADLINES.put('ltg', JSON.stringify(rec), { expirationTtl: 4 * 86400 }); LTG_MEM = { t: now, rec }; }
   return jres({ ok: true, changed }, 200, c.headers);
+}
+
+// ---------- active testing sites (submit.html "Testing" tab -> TV map lines + ticker) ----------
+// One KV key ("testing"): {sites:[...], day:'YYYY-MM-DD' (New York), updated}. It only counts on the day it was set,
+// so nothing stays "active" overnight. Changing it needs the same passcode as headlines.
+const TEST_SITES = ['JCTS1', 'JCTS3', 'JCTS4', 'JCTS5', 'RALS', 'Steam Cats', 'EMALS'];
+const nyDay = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+let TEST_MEM = null;                          // {t, rec}: last read, reused 20 s
+const testPost = new Map();
+async function testing(request, env) {
+  const c = corsFor(request, { 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', 'Cache-Control': 'no-store' });
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: c.headers });
+  if (!c.ok) return jres({ error: 'Forbidden' }, 403, c.headers);
+  const today = nyDay(), now = Date.now();
+  if (request.method === 'GET') {
+    let rec = TEST_MEM && now - TEST_MEM.t < 20e3 ? TEST_MEM.rec : null;
+    if (!rec) { try { rec = await env.HEADLINES.get('testing', 'json'); } catch (e) {} rec = rec || { sites: [] }; TEST_MEM = { t: now, rec }; }
+    return jres({ sites: rec.day === today ? rec.sites : [], updated: rec.day === today ? rec.updated : null, all: TEST_SITES }, 200, c.headers);
+  }
+  if (request.method !== 'POST') return jres({ error: 'Use GET or POST' }, 405, c.headers);
+  if (!env.HEADLINES || !env.SUBMIT_CODE) return jres({ error: 'Not set up yet.' }, 503, c.headers);
+  const ip = request.headers.get('CF-Connecting-IP') || '?', pc = testPost.get(ip) || { n: 0, t: now };
+  if (now - pc.t > 3600e3) { pc.n = 0; pc.t = now; }
+  if (++pc.n > 30) return jres({ error: 'Too many changes this hour.' }, 429, c.headers);
+  testPost.set(ip, pc);
+  let body; try { body = await request.json(); } catch (e) { return jres({ error: 'Bad request' }, 400, c.headers); }
+  if (!sameText(String(body.code || ''), env.SUBMIT_CODE)) return jres({ error: 'Wrong passcode.' }, 401, c.headers);
+  const sites = TEST_SITES.filter(s => Array.isArray(body.sites) && body.sites.includes(s));
+  const rec = { sites, day: today, updated: new Date().toISOString() };
+  await env.HEADLINES.put('testing', JSON.stringify(rec), { expirationTtl: 2 * 86400 });
+  TEST_MEM = { t: now, rec };
+  return jres({ ok: true, sites }, 200, c.headers);
 }
 
