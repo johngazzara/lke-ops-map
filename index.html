@@ -6,8 +6,8 @@
 <title>LKE Ops Map</title>
 <!-- Safety net: reloads every 6 h even if the page script fails to run (the script's own reloads need it working). -->
 <meta http-equiv="refresh" content="21600">
-<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
-<link rel="apple-touch-icon" href="assets/favicon-180.png">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=2">
+<link rel="apple-touch-icon" href="assets/favicon-180.png?v=2">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
@@ -140,7 +140,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 <div id="app">
 <div id="map">
   <div id="top" class="hud">
-    <h1 class="brand"><img src="assets/nawcad-logo.png" alt="NAWC Aircraft Division" height="32">LKE Ops Map</h1>
+    <h1 class="brand"><img src="assets/nawcad-logo.png?v=2" alt="NAWC Aircraft Division" height="32">LKE Ops Map</h1>
     <div class="dt" id="dt"></div><div class="clk" id="clk"><span id="hh">--</span><span class="colon">:</span><span id="mm">--</span></div>
     <div class="pills">
       <span class="pill wait" id="p-wx"><i></i>Wx</span>
@@ -258,7 +258,7 @@ details.rawd summary::-webkit-details-marker{display:none}
 .notam{font:12px var(--mono);color:var(--rawInk);padding:8px 0;border-bottom:1px solid var(--line)}
 .notam b{color:var(--ink)}
 /* Compact panel: everything fits on one screen; the aircraft list takes whatever height is left. */
-#side{padding:10px;gap:10px;overflow:hidden}
+#side{padding:10px;gap:5px;overflow:hidden}
 .sec h2{margin:0 0 5px}
 .card{padding:9px 11px}
 .big .id{font-size:22px}
@@ -298,10 +298,10 @@ details.rawd{margin-top:4px}
 .phc{flex:0 1 auto;min-height:0;margin:0;padding:6px;display:flex;flex-direction:column;align-items:center;gap:6px;overflow:hidden}
 .phc img{display:block;flex:0 1 auto;min-height:0;max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;border-radius:6px}
 .phc figcaption{font-weight:600;font-size:14px;text-align:center}.phc figcaption:empty{display:none}
-/* One even gap between every box in the side panel (same as #side's gap) */
-#side .sec{display:flex;flex-direction:column;gap:10px}
+/* One even 5 px gap between every box in the side panel (same as #side's gap) */
+#side .sec{display:flex;flex-direction:column;gap:5px}
 #side .sec > :not(h2){margin-top:0!important;margin-bottom:0!important}
-#side .sec > h2{margin:0 0 -5px}
+#side .sec > h2{margin:0}
 .fc{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;padding:7px 6px;text-align:center}
 .fc div{display:flex;flex-direction:column;align-items:center;gap:1px;font-size:11px;color:var(--dim);line-height:1.2}
 .fc .d{font-weight:700;color:var(--ink)}
@@ -1505,17 +1505,53 @@ if(CFG.worker){ loadTesting().then(() => loadNews()); setInterval(loadNews, 15*6
 
 /* ======================== SUBMITTED PHOTOS (replace the aircraft list while there are any) ======================== */
 let photos = [], phIx = 0, phT = null;
+// Photos on a plain white background (e.g. clip art uploaded before the uploader removed it) get the white cleared
+// here too, once per photo. Results are kept as blob URLs only for photos still listed.
+const phClean = new Map();
+async function cleanPhoto(id, url){
+  try{
+    const r = await fetch(url + '?c=1', {mode:'cors', credentials:'omit'}); if(!r.ok) throw 0;   // own URL: the <img> copy in cache has no CORS header
+    const img = await createImageBitmap(await r.blob());
+    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+    const g = c.getContext('2d', {willReadFrequently:true}); g.drawImage(img, 0, 0);
+    if(!clearWhiteBg(g, c.width, c.height)){ phClean.set(id, null); return null; }
+    const b = await new Promise(ok => c.toBlob(ok, 'image/png'));
+    const u = URL.createObjectURL(b); phClean.set(id, u); return u;
+  }catch(e){ phClean.set(id, null); return null; }
+}
+function clearWhiteBg(g, w, h){       // same rule as submit.html: border mostly near-white -> flood-fill it transparent
+  const im = g.getImageData(0, 0, w, h), d = im.data;
+  const white = i => d[i+3] < 30 || (d[i] > 232 && d[i+1] > 232 && d[i+2] > 232);
+  let edge = 0, wh = 0;
+  for(let x = 0; x < w; x++) for(const y of [0, h - 1]){ edge++; if(white((y*w + x)*4)) wh++; }
+  for(let y = 0; y < h; y++) for(const x of [0, w - 1]){ edge++; if(white((y*w + x)*4)) wh++; }
+  if(wh / edge < 0.9) return false;
+  const seen = new Uint8Array(w * h), st = [];
+  const push = (x, y) => { const k = y*w + x; if(!seen[k] && white(k*4)){ seen[k] = 1; st.push(k); } };
+  for(let x = 0; x < w; x++){ push(x, 0); push(x, h - 1); }
+  for(let y = 0; y < h; y++){ push(0, y); push(w - 1, y); }
+  while(st.length){ const k = st.pop(), x = k % w, y = (k / w) | 0; d[k*4 + 3] = 0;
+    if(x > 0) push(x - 1, y); if(x < w - 1) push(x + 1, y); if(y > 0) push(x, y - 1); if(y < h - 1) push(x, y + 1); }
+  for(let k = 0; k < w*h; k++){ if(seen[k]) continue; const x = k % w, y = (k / w) | 0;
+    if((x > 0 && seen[k-1]) || (x < w-1 && seen[k+1]) || (y > 0 && seen[k-w]) || (y < h-1 && seen[k+w])){
+      const i = k*4, m = Math.min(d[i], d[i+1], d[i+2]); if(m > 170) d[i+3] = Math.min(d[i+3], Math.round((255 - m) * 3)); } }
+  g.putImageData(im, 0, 0); return true;
+}
 function showPhoto(){
   if(!photos.length) return;
   phIx = phIx % photos.length;
   const p = photos[phIx];
-  $('phImg').src = `${CFG.worker}/photo/${encodeURIComponent(p.id)}`;     // one image element, reused
+  const url = `${CFG.worker}/photo/${encodeURIComponent(p.id)}`;
+  $('phImg').src = phClean.get(p.id) || url;     // one image element, reused
+  if(!phClean.has(p.id)) cleanPhoto(p.id, url).then(u => { if(u && $('phImg').src === url) $('phImg').src = u; });
   $('phCap').textContent = p.caption || '';
   $('phCount').textContent = photos.length > 1 ? `${phIx + 1} / ${photos.length}` : '';
   phIx++;
 }
 async function loadPhotos(){
   try{ photos = ((await getJSON(`${CFG.worker}/photos`, {}, 15000)).items || []); }catch(e){ return; }
+  const ids = new Set(photos.map(x => x.id));
+  for(const [id, u] of phClean) if(!ids.has(id)){ if(u) URL.revokeObjectURL(u); phClean.delete(id); }   // bounded: only listed photos
   const on = photos.length > 0;
   $('photoSec').hidden = !on; $('trafficSec').hidden = on;
   clearInterval(phT);

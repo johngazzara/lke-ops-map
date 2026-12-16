@@ -334,7 +334,9 @@ async function photoGet(request, env, url) {
   if (!/^\d{10,16}-[a-z0-9]{1,8}$/.test(id) || !env.HEADLINES) return new Response('Not found', { status: 404 });
   const r = await env.HEADLINES.getWithMetadata('p:' + id, 'arrayBuffer');
   if (!r.value) return new Response('Not found', { status: 404 });
-  return new Response(r.value, { headers: { 'Content-Type': (r.metadata && r.metadata.type) || 'image/jpeg', 'Cache-Control': 'public, max-age=86400' } });
+  const origin = request.headers.get('Origin');
+  return new Response(r.value, { headers: { 'Content-Type': (r.metadata && r.metadata.type) || 'image/jpeg', 'Cache-Control': 'public, max-age=86400',
+    ...(origin && ALLOWED_ORIGINS.includes(origin) ? { 'Access-Control-Allow-Origin': origin, 'Vary': 'Origin' } : {}) } });   // TV reads the pixels to clear white backgrounds
 }
 
 // ---------- shared lightning record (SOP) ----------
