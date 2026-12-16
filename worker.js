@@ -203,7 +203,7 @@ function decodeXml(t) {
 // Feeds for the ticker. Local items (Lakehurst, NAWCAD) only while recent, so old stories don't repeat for months.
 const NEWS_FEEDS = [
   { tag: 'LAKEHURST', url: 'https://www.navair.navy.mil/taxonomy/term/376/feed', maxDays: 60 },   // NAVAIR site, NAWCAD Lakehurst stories
-  { tag: 'NAWCAD',    url: 'https://www.dvidshub.net/rss/unit/3195',             maxDays: 21 },   // DVIDS, all of NAWCAD
+  { tag: 'NAWCAD',    url: 'https://www.dvidshub.net/rss/unit/3195',             maxDays: 21, only: '/news/' },   // DVIDS, all of NAWCAD (stories only, not photos/videos)
   { tag: '',          url: NEWS_FEED,                                             maxDays: 0 }     // USNI News (always)
 ];
 async function readFeed(f) {
@@ -211,8 +211,10 @@ async function readFeed(f) {
                                    cf: { cacheTtl: 900, cacheEverything: true }, signal: AbortSignal.timeout(8000) });
   if (!res.ok) throw new Error('HTTP ' + res.status);
   const xml = await res.text(), now = Date.now();
-  return [...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/g)].slice(0, 20).map(m => ({
-    title: decodeXml((m[1].match(/<title>([\s\S]*?)<\/title>/) || [])[1] || ''),
+  return [...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/g)]
+    .filter(m => !f.only || ((m[1].match(/<link>([\s\S]*?)<\/link>/) || [])[1] || '').includes(f.only))
+    .slice(0, 20).map(m => ({
+    title: decodeXml((m[1].match(/<title>([\s\S]*?)<\/title>/) || [])[1] || '').replace(/\s*\[(Image|Video) \d+ of \d+\]\s*$/i, '').trim(),
     date: decodeXml((m[1].match(/<pubDate>([\s\S]*?)<\/pubDate>/) || [])[1] || ''),
     src: f.tag
   })).filter(x => x.title && (!f.maxDays || (Date.parse(x.date) && now - Date.parse(x.date) < f.maxDays * 864e5)));
@@ -226,7 +228,9 @@ async function news(request) {
   if (new URL(request.url).searchParams.get('status') === '1')    // which feeds answer from Cloudflare
     return new Response(JSON.stringify(results.map((r, i) => ({ feed: NEWS_FEEDS[i].url, ok: r.status === 'fulfilled',
       items: r.status === 'fulfilled' ? r.value.length : 0, error: r.status === 'rejected' ? String(r.reason) : undefined }))), { headers: cors });
-  const items = results.flatMap(r => r.status === 'fulfilled' ? r.value : []);   // local first (feed order), then USNI
+  const seen = new Set();
+  const items = results.flatMap(r => r.status === 'fulfilled' ? r.value : [])   // local first (feed order), then USNI
+    .filter(x => { const k = x.title.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });   // no repeats
   if (!items.length) return new Response(JSON.stringify({ items: [], error: 'feeds unavailable' }), { status: 502, headers: cors });
   return new Response(JSON.stringify({ source: 'News', items }), { headers: cors });
 }
