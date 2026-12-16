@@ -429,10 +429,10 @@ const CFG = {
   // NAVAIR South Box (no-fly box by RALS), corners as given by the user (DDM → decimal). The Lakehurst outline in
   // data/lakehurst.json ("lakehurstOutline") is the OSM-derived outline unioned with this box (shapely, Dec 2026).
   southBox: {name:'NAVAIR South Box', corners: [[40.036930, -74.443177], [40.014385, -74.359367], [39.982998, -74.374268], [39.991783, -74.423423]]},
-  // Catapult tracks at the east end of RALS, traced by the user on the satellite map (Dec 2026). Shown at zoom 15+,
+  // Catapult tracks at the east end of RALS: straight lines fitted to the user's tracing (Dec 2026). Shown at zoom 15+,
   // or at any zoom while that site is marked as testing.
-  catLines: {'Steam Cats': [[[40.0181, -74.380296], [40.017958, -74.379697], [40.017758, -74.379076], [40.017649, -74.378562], [40.017558, -74.378305]], [[40.018221, -74.381624], [40.018133, -74.381388], [40.018013, -74.380982], [40.017923, -74.380725], [40.017766, -74.380061], [40.017604, -74.379654], [40.017443, -74.379333], [40.017377, -74.379055], [40.017326, -74.378755], [40.017264, -74.378519]]],
-             'EMALS': [[[40.01804, -74.381726], [40.01798, -74.381597], [40.017849, -74.381212], [40.0177, -74.380848], [40.017659, -74.380677], [40.01761, -74.380548], [40.017342, -74.379328], [40.017161, -74.378942], [40.01705, -74.37875]]]},
+  catLines: {'Steam Cats': [[[40.018105, -74.380294], [40.017564, -74.378302]], [[40.018216, -74.381627], [40.017242, -74.378531]]],
+             'EMALS': [[[40.018012, -74.381741], [40.017083, -74.378732]]]},
   catColors: {'Steam Cats':'#4ade80', 'EMALS':'#f97316'},
   ralsCutLon: -74.3822,                     // the RALS line stops here, west of the EMALS / Steam Cats tracks
   testColor: '#ef4444',                     // site lines while that site is marked as testing today (submit.html "Testing")
@@ -1445,7 +1445,7 @@ async function loadMessages(){
     const own = lines.filter(l => now - (added[l] || (added.__ok ? 0 : seen[l])) < life)
       .map(l => l.startsWith('!') ? {text: l.slice(1).trim(), urgent: true} : {text: l});
     // active testing sites (submit.html "Testing" tab): one orange crawl item
-    const own2 = activeSites.length ? [{text: `There is active testing today at ${activeSites.join(', ')}`}] : [];
+    const own2 = activeSites.length ? [{text: `There is active testing today at ${activeSites.join(', ')}`, urgent: true}] : [];   // red in the crawl
     own.unshift(...own2);
     // headlines sent from submit.html (kept 24 h by the Worker)
     let sub = [];
@@ -1462,7 +1462,7 @@ async function loadNews(){
     items.forEach((x, i) => { mixed.push(x);
       if(msgs.length && (i + 1) % CFG.msgEvery === 0){ const m = msgs[Math.floor(i / CFG.msgEvery) % msgs.length]; mixed.push(Object.assign({own: true}, m)); } });
     if(!mixed.length) throw new Error('no items');
-    const html = mixed.map(x => x.own ? `<span class="tk-own${x.urgent ? ' urgent' : ''}">${esc(x.text)}</span><i>•</i>` : `<span>${x.tag ? `<b class="tk-tag">${esc(x.tag)}</b>` : ''}${esc(x.text)}</span><i>•</i>`).join('');
+    const html = mixed.map(x => x.own ? `<span class="tk-own${x.urgent ? ' urgent' : ''}">${esc(x.text)}</span><i>•</i>` : `<span>${esc(x.text)}</span><i>•</i>`).join('');
     const tr = $('tkTrack'); tr.innerHTML = html + html;
     $('ticker').hidden = false; document.body.classList.add('has-ticker');
     const pxPerSec = LITE ? 55 : 70;                                   // reading speed
