@@ -258,6 +258,7 @@ details.rawd summary::-webkit-details-marker{display:none}
 #alerts{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:0 10px}   /* all NWS alerts in one box */
 .alert{display:flex;align-items:center;gap:10px;padding:8px 0}
 .alert + .alert{border-top:1px solid var(--line)}
+.alert .al-t{flex:1;text-align:center}   /* alert text centred in the row, icon stays left */
 .big .nr{font:600 10px var(--mono);color:var(--dim);border:1px solid var(--line);border-radius:4px;padding:1px 5px;text-transform:uppercase;letter-spacing:.5px}
 .alert .ico{width:26px;height:26px;flex:none;stroke:var(--warn);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .alert b{display:block}.alert small{color:var(--dim)}
@@ -1661,7 +1662,7 @@ async function loadAlerts(){
     groups.alerts.clearLayers();
     f.forEach(x => { if(x.geometry) L.geoJSON(x.geometry, {style:{color:'#f59e0b', weight:2, fillOpacity:.08, dashArray:'4 4'}}).bindPopup(`<b>${esc(x.properties.event)}</b><br>${esc(x.properties.headline||'')}`).addTo(groups.alerts); });
     $('alerts').innerHTML = f.length ? f.map(x => { const p = x.properties;
-      return `<div class="alert">${icon(alertIcon(p.event))}<div><b>NWS ${esc(p.event)}</b><small>until ${esc(p.ends||p.expires ? new Date(p.ends||p.expires).toLocaleString([], {weekday:'short',hour:'2-digit',minute:'2-digit'}) : '—')}</small></div></div>`; }).join('')
+      return `<div class="alert">${icon(alertIcon(p.event))}<div class="al-t"><b>${esc(p.event)}</b><small>until ${esc(p.ends||p.expires ? new Date(p.ends||p.expires).toLocaleString([], {weekday:'short',hour:'2-digit',minute:'2-digit'}) : '—')}</small></div></div>`; }).join('')
       : '';
     alertCount = f.length; $('alertSec').hidden = !f.length || !state.alerts; fitList();
   }catch(e){ alertCount = 0; $('alertSec').hidden = true; }
